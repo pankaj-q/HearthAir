@@ -25,6 +25,35 @@ describe("System Design Infrastructure", () => {
     expect(cache.getStats().coalescedRequests).toBe(9);
   });
 
+  it("serves stale cache immediately while refreshing in background (SWR)", async () => {
+    vi.useFakeTimers();
+    try {
+      const cache = new SwrCacheService(new MemoryLruCache(20));
+      let version = 1;
+      const loader = async () => ({ version });
+
+      const first = await cache.getOrLoad("swr:key", loader, { ttlMs: 1000, staleMs: 5000 });
+      expect(first.status).toBe("MISS");
+      expect(first.value.version).toBe(1);
+
+      // Advance past fresh TTL but inside stale window
+      vi.advanceTimersByTime(1500);
+      version = 2;
+
+      const stale = await cache.getOrLoad("swr:key", loader, { ttlMs: 1000, staleMs: 5000 });
+      expect(stale.status).toBe("STALE");
+      expect(stale.value.version).toBe(1);
+
+      // Flush background microtasks so refreshed value is now fresh
+      await vi.runAllTimersAsync();
+      const refreshed = await cache.getOrLoad("swr:key", loader, { ttlMs: 1000, staleMs: 5000 });
+      expect(refreshed.status).toBe("HIT");
+      expect(refreshed.value.version).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("evicts least recently used entries when maxEntries is exceeded", () => {
     const lru = new MemoryLruCache(10);
     for (let i = 0; i < 12; i += 1) {

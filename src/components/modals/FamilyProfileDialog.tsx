@@ -25,14 +25,6 @@ export function FamilyProfileDialog({
   const [hasHepaPurifier, setHasHepaPurifier] = useState(profile.hasHepaPurifier);
 
   useEffect(() => {
-    setKidsCount(profile.kidsCount);
-    setHasAsthmaOrElderly(profile.hasAsthmaOrElderly);
-    setHeatingSource(profile.heatingSource);
-    setCommuteMode(profile.commuteMode);
-    setHasHepaPurifier(profile.hasHepaPurifier);
-  }, [profile]);
-
-  useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open && !dialog.open) {

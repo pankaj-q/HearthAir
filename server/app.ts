@@ -4,6 +4,7 @@ import path from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { compress } from "hono/compress";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
 import { loadConfig, type AppConfig } from "./config.js";
@@ -54,8 +55,32 @@ export function createApp({ dbClient, config = loadConfig() }: AppDependencies):
   );
   const assistantService = new AssistantService(config.geminiApiKey, geminiBreaker);
 
-  // Baseline HTTP security headers
-  app.use("*", secureHeaders());
+  // Baseline HTTP security headers + strict CSP + response compression
+  app.use(
+    "*",
+    secureHeaders({
+      referrerPolicy: "strict-origin-when-cross-origin",
+      xFrameOptions: "DENY",
+      contentSecurityPolicy: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", "data:"],
+        connectSrc: ["'self'"],
+        fontSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+        frameAncestors: ["'none'"],
+      },
+      permissionsPolicy: {
+        camera: [],
+        microphone: [],
+        geolocation: [],
+      },
+    })
+  );
+  app.use("*", compress());
 
   app.use(
     "/api/*",

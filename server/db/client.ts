@@ -27,6 +27,8 @@ export function createDatabase(databasePath: string): DatabaseClient {
   const db = new DatabaseSync(databasePath);
   db.exec("PRAGMA foreign_keys = ON;");
   db.exec("PRAGMA busy_timeout = 5000;");
+  db.exec("PRAGMA temp_store = MEMORY;");
+  db.exec("PRAGMA cache_size = -8000;");
 
   let journalMode = "memory";
   if (databasePath !== ":memory:") {

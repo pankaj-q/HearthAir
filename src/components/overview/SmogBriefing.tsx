@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Clock, Home, Shield, SlidersHorizontal, Sparkles } from "lucide-react";
+import { Check, Clock, Copy, Home, Shield, SlidersHorizontal, Sparkles } from "lucide-react";
 import { computeVentilationWindow, getAqiGuidance } from "@shared/aqi";
 import type { AirSnapshot, FamilyProfile } from "@shared/types";
 import { SeverityBadge, TagPill } from "@/components/ui/Badge";
@@ -9,6 +9,7 @@ interface SmogBriefingProps {
   air: AirSnapshot;
   profile: FamilyProfile;
   onOpenFamilyDialog: () => void;
+  onNotify?: (message: string) => void;
 }
 
 const HEATING_LABELS: Record<FamilyProfile["heatingSource"], string> = {
@@ -25,9 +26,15 @@ const COMMUTE_LABELS: Record<FamilyProfile["commuteMode"], string> = {
   work_from_home: "Home-based",
 };
 
-export function SmogBriefing({ air, profile, onOpenFamilyDialog }: SmogBriefingProps) {
+export function SmogBriefing({
+  air,
+  profile,
+  onOpenFamilyDialog,
+  onNotify,
+}: SmogBriefingProps) {
   const currentHour = new Date().getHours();
   const [selectedHour, setSelectedHour] = useState<number>(currentHour);
+  const [copied, setCopied] = useState(false);
 
   const hasSensitive = profile.kidsCount > 0 || profile.hasAsthmaOrElderly;
   const guidance = getAqiGuidance(air.severity, hasSensitive);
@@ -36,6 +43,25 @@ export function SmogBriefing({ air, profile, onOpenFamilyDialog }: SmogBriefingP
 
   const inspectedPoint =
     air.hourly.find((h) => h.hour24 === selectedHour) ?? air.hourly[0] ?? null;
+
+  async function handleCopyBriefing() {
+    const summaryText = [
+      `HearthAir Daily Briefing — ${air.cityName}`,
+      `Status: ${guidance.label} (PM2.5 ${Math.round(air.pm25)} µg/m³, US AQI ${air.usAqi})`,
+      `Action: ${guidance.shortAction}`,
+      `Cleanest window: ${ventilation.bestWindowLabel}`,
+      `Mask note: ${guidance.maskAdvice}`,
+    ].join("\n");
+
+    try {
+      await navigator.clipboard.writeText(summaryText);
+      setCopied(true);
+      onNotify?.(`Copied ${air.cityName} family briefing to clipboard.`);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      onNotify?.("Clipboard unavailable in this browser.");
+    }
+  }
 
   return (
     <Card className="p-5 sm:p-6">
@@ -111,14 +137,29 @@ export function SmogBriefing({ air, profile, onOpenFamilyDialog }: SmogBriefingP
             </>
           )}
         </div>
-        <button
-          type="button"
-          onClick={onOpenFamilyDialog}
-          className="inline-flex items-center gap-1 font-medium text-[var(--accent-pine)] hover:underline"
-        >
-          <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
-          <span>Edit setup</span>
-        </button>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => void handleCopyBriefing()}
+            className="inline-flex items-center gap-1 font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+          >
+            {copied ? (
+              <Check className="h-3 w-3 text-[var(--accent-pine)]" aria-hidden="true" />
+            ) : (
+              <Copy className="h-3 w-3" aria-hidden="true" />
+            )}
+            <span>{copied ? "Copied" : "Share briefing"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenFamilyDialog}
+            className="inline-flex items-center gap-1 font-medium text-[var(--accent-pine)] hover:underline"
+          >
+            <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
+            <span>Edit setup</span>
+          </button>
+        </div>
       </div>
 
       <div className="mt-5 grid gap-4 border-t border-[var(--border-hairline)] pt-5 lg:grid-cols-12">

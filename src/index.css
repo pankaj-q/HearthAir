@@ -55,6 +55,31 @@
   font-variant-numeric: tabular-nums;
 }
 
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link:focus-visible {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 50;
+  padding: 0.5rem 0.875rem;
+  border-radius: 0.5rem;
+  background-color: var(--accent-pine);
+  color: #ffffff;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
 @media (forced-colors: active) {
   :root {
     --bg-canvas: Canvas;

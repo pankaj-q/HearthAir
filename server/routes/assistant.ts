@@ -7,7 +7,7 @@ import type {
 } from "../db/repositories.js";
 import type { AirQualityService } from "../services/airQualityApi.js";
 import type { AssistantService } from "../services/geminiClient.js";
-import { resolveHouseholdId } from "./family.js";
+import { resolveHouseholdId, sanitizeUserText } from "../http/context.js";
 
 export function createAssistantRoutes(
   householdRepo: HouseholdRepository,
@@ -33,10 +33,10 @@ export function createAssistantRoutes(
 
   router.post("/", async (c) => {
     const householdId = resolveHouseholdId(c.req.header("x-household-id"));
-    const body = (await c.req.json().catch(() => null)) as { question?: string } | null;
-    const question = body?.question?.trim();
+    const body = (await c.req.json().catch(() => null)) as { question?: unknown } | null;
+    const question = sanitizeUserText(body?.question, 500);
 
-    if (!question || question.length < 2 || question.length > 500) {
+    if (question.length < 2) {
       return c.json({ error: "Please enter a question between 2 and 500 characters." }, 400);
     }
 

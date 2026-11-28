@@ -112,6 +112,10 @@ export function TopBar({
                   id="city-search-input"
                   type="search"
                   name="city"
+                  role="combobox"
+                  aria-expanded={dropdownOpen && displayedCities.length > 0}
+                  aria-controls="city-options-listbox"
+                  aria-autocomplete="list"
                   value={query}
                   onFocus={() => setDropdownOpen(true)}
                   onChange={(e) => {
@@ -137,8 +141,6 @@ export function TopBar({
 
             {dropdownOpen && displayedCities.length > 0 && (
               <div
-                role="region"
-                aria-label="City options"
                 className="absolute left-0 right-0 top-11 z-20 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 shadow-sm"
               >
                 {!query.trim() && (
@@ -146,13 +148,20 @@ export function TopBar({
                     Winter Benchmark Cities
                   </p>
                 )}
-                <ul className="max-h-60 overflow-y-auto">
+                <ul
+                  id="city-options-listbox"
+                  role="listbox"
+                  aria-label="City options"
+                  className="max-h-60 overflow-y-auto"
+                >
                   {displayedCities.map((city) => {
                     const isCurrent = profile?.citySlug === city.slug;
                     return (
-                      <li key={`${city.slug}-${city.latitude}`}>
+                      <li key={`${city.slug}-${city.latitude}`} role="none">
                         <button
                           type="button"
+                          role="option"
+                          aria-selected={isCurrent}
                           onClick={() => {
                             onSelectCity(city);
                             setDropdownOpen(false);

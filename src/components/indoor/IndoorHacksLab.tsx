@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Check, Plus, ShieldCheck } from "lucide-react";
 import { INDOOR_HACKS, filterIndoorHacks } from "@shared/indoorHacks";
 import type { HackCostTier, HackRoomFocus } from "@shared/types";
@@ -29,11 +29,15 @@ export function IndoorHacksLab({ activeHackIds, busy, onToggleHack }: IndoorHack
   const [costFilter, setCostFilter] = useState<"all" | HackCostTier>("all");
   const [roomFilter, setRoomFilter] = useState<HackRoomFocus>("all");
 
-  const activeSet = new Set(activeHackIds);
-  const filtered = filterIndoorHacks(INDOOR_HACKS, {
-    costTier: costFilter,
-    room: roomFilter,
-  });
+  const activeSet = useMemo(() => new Set(activeHackIds), [activeHackIds]);
+  const filtered = useMemo(
+    () =>
+      filterIndoorHacks(INDOOR_HACKS, {
+        costTier: costFilter,
+        room: roomFilter,
+      }),
+    [costFilter, roomFilter]
+  );
 
   return (
     <section aria-labelledby="hacks-heading" className="space-y-4">

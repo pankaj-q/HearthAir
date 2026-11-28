@@ -64,17 +64,46 @@ describe("Winter Smog Domain Engine", () => {
     expect(impact.readinessScore).toBeGreaterThan(50);
   });
 
-  it("answers ventilation and cooking questions using live household context", () => {
-    const profile = createDefaultHousehold("hh-test");
+  it("answers ventilation, outdoor, cooking, bedroom, heating, and general queries", () => {
+    const profile = {
+      ...createDefaultHousehold("hh-test"),
+      heatingSource: "wood_or_pellet" as const,
+    };
     const air = buildPresetSnapshot(CITY_PRESETS[0]);
-
-    const cookReply = generateDeterministicAssistantReply("How do I cut cooking smoke?", {
+    const ctx = {
       profile,
       air,
       activeHackIds: [],
       completedRoutineIds: [],
-    });
+    };
+
+    const cookReply = generateDeterministicAssistantReply("How do I cut cooking smoke?", ctx);
     expect(cookReply.answer.toLowerCase()).toContain("back burners");
     expect(cookReply.actionHints.length).toBeGreaterThan(0);
+
+    const windowReply = generateDeterministicAssistantReply("Should I open windows?", ctx);
+    expect(windowReply.answer).toContain("Delhi");
+
+    const walkReply = generateDeterministicAssistantReply("Safe for a kids walk?", ctx);
+    expect(walkReply.answer.toLowerCase()).toContain("mask");
+
+    const bedroomReply = generateDeterministicAssistantReply("Best bedroom purifier setup?", ctx);
+    expect(bedroomReply.answer.toLowerCase()).toContain("corsi-rosenthal");
+
+    const heatReply = generateDeterministicAssistantReply("Should we light the wood fireplace?", ctx);
+    expect(heatReply.answer.toLowerCase()).toContain("wood/pellet");
+
+    const summaryReply = generateDeterministicAssistantReply("What is our status today?", ctx);
+    expect(summaryReply.answer).toContain("Current briefing for Delhi");
+  });
+
+  it("caps maximum indoor PM2.5 reduction at 78% even with all protections active", () => {
+    const profile = { ...createDefaultHousehold("hh-max"), hasHepaPurifier: true };
+    const air = buildPresetSnapshot(CITY_PRESETS[0]);
+    const allHackIds = INDOOR_HACKS.map((h) => h.id);
+    const impact = calculateImpactSummary(profile, air, [], allHackIds, 10);
+
+    expect(impact.estimatedIndoorReductionPct).toBeLessThanOrEqual(78);
+    expect(impact.estimatedIndoorPm25).toBeGreaterThanOrEqual(3);
   });
 });

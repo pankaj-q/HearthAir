@@ -172,12 +172,16 @@ export class SqliteAirSnapshotRepository implements AirSnapshotRepository {
         snapshot.fetchedAt
       );
 
-    // Keep local SQLite snapshot history bounded to 7 days
+    // Keep local SQLite snapshot history bounded to 7 days in small indexed batches
     this.writesSincePrune += 1;
     if (this.writesSincePrune >= 50) {
       this.writesSincePrune = 0;
       const cutoff = new Date(Date.now() - 7 * 86_400_000).toISOString();
-      this.db.prepare("DELETE FROM air_snapshots WHERE fetched_at < ?").run(cutoff);
+      this.db
+        .prepare(
+          "DELETE FROM air_snapshots WHERE id IN (SELECT id FROM air_snapshots WHERE fetched_at < ? LIMIT 500)"
+        )
+        .run(cutoff);
     }
   }
 

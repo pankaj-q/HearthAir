@@ -121,9 +121,12 @@ describe("HearthAir REST API Integration", () => {
     expect(histBody.messages).toEqual([]);
   });
 
-  it("enforces security headers, body size caps, coordinate bounds, and JSON 404s", async () => {
+  it("enforces security headers, CSP, body size caps, coordinate bounds, and JSON 404s", async () => {
     const res = await app.request("/api/v1/health/live");
     expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(res.headers.get("X-Frame-Options")).toBe("DENY");
+    expect(res.headers.get("Content-Security-Policy")).toContain("default-src 'self'");
+    expect(res.headers.get("Permissions-Policy")).toContain("camera=()");
 
     const badCoordRes = await app.request("/api/v1/family/profile", {
       method: "PUT",
@@ -132,6 +135,12 @@ describe("HearthAir REST API Integration", () => {
     });
     expect(badCoordRes.status).toBe(400);
 
+    const unknownRoutineRes = await app.request("/api/v1/family/routines/nonexistent/toggle", {
+      method: "POST",
+      headers: { "X-Household-Id": "hh-sec" },
+    });
+    expect(unknownRoutineRes.status).toBe(404);
+
     const bigPayload = JSON.stringify({ question: "a".repeat(20_000) });
     const tooBigRes = await app.request("/api/v1/assistant", {
       method: "POST",
@@ -139,6 +148,16 @@ describe("HearthAir REST API Integration", () => {
       body: bigPayload,
     });
     expect(tooBigRes.status).toBe(413);
+
+    const aqiRes = await app.request("/api/v1/air-quality?city=Delhi");
+    expect(aqiRes.status).toBe(200);
+    const etag = aqiRes.headers.get("ETag");
+    expect(etag).toBeTruthy();
+
+    const notModifiedRes = await app.request("/api/v1/air-quality?city=Delhi", {
+      headers: { "If-None-Match": etag! },
+    });
+    expect(notModifiedRes.status).toBe(304);
 
     const prodApp = createApp({
       dbClient,

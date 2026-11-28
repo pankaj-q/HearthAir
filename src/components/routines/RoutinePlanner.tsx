@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Check, Circle, Sparkles } from "lucide-react";
 import type { RoutineTimeOfDay, TailoredRoutine } from "@shared/types";
 import { TagPill } from "@/components/ui/Badge";
@@ -20,12 +20,18 @@ const TIME_FILTERS: Array<{ id: "all" | RoutineTimeOfDay; label: string }> = [
 export function RoutinePlanner({ routines, busy, onToggleRoutine }: RoutinePlannerProps) {
   const [timeFilter, setTimeFilter] = useState<"all" | RoutineTimeOfDay>("all");
 
-  const visible =
-    timeFilter === "all"
-      ? routines
-      : routines.filter((item) => item.timeOfDay === timeFilter);
+  const visible = useMemo(
+    () =>
+      timeFilter === "all"
+        ? routines
+        : routines.filter((item) => item.timeOfDay === timeFilter),
+    [routines, timeFilter]
+  );
 
-  const completedCount = routines.filter((r) => r.completed).length;
+  const completedCount = useMemo(
+    () => routines.filter((r) => r.completed).length,
+    [routines]
+  );
   const pct = routines.length > 0 ? Math.round((completedCount / routines.length) * 100) : 0;
 
   return (
@@ -41,6 +47,10 @@ export function RoutinePlanner({ routines, busy, onToggleRoutine }: RoutinePlann
             </span>
             <progress
               aria-label="Daily routine completion progress"
+              aria-valuemin={0}
+              aria-valuemax={Math.max(1, routines.length)}
+              aria-valuenow={completedCount}
+              aria-valuetext={`${completedCount} of ${routines.length} routines completed (${pct}%)`}
               value={completedCount}
               max={Math.max(1, routines.length)}
               className="h-2 w-28 overflow-hidden rounded-full accent-[var(--accent-pine)]"
