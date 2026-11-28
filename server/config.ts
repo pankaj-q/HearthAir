@@ -7,6 +7,8 @@ export interface AppConfig {
   rateLimitWindowMs: number;
   rateLimitMaxReads: number;
   rateLimitMaxAssistant: number;
+  trustProxy: boolean;
+  allowedOrigin?: string;
   geminiApiKey?: string;
 }
 
@@ -20,6 +22,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     rateLimitWindowMs: Number(env.RATE_LIMIT_WINDOW_MS ?? 60_000),
     rateLimitMaxReads: Number(env.RATE_LIMIT_MAX_READS ?? 120),
     rateLimitMaxAssistant: Number(env.RATE_LIMIT_MAX_ASSISTANT ?? 20),
+    trustProxy: env.TRUST_PROXY === "true",
+    allowedOrigin: env.ALLOWED_ORIGIN?.trim() || undefined,
     geminiApiKey: env.GEMINI_API_KEY?.trim() || undefined,
   };
 }

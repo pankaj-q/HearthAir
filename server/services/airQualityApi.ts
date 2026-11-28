@@ -57,7 +57,8 @@ export class AirQualityService {
 
   async getAirQuality(params: AirQualityLookupParams): Promise<AirQualityResult> {
     const target = await this.resolveCoordinates(params);
-    const cacheKey = `aqi:${target.slug}`;
+    // Quantize lat/lon to ~1.1 km grid so micro-variations cannot bust the LRU cache
+    const cacheKey = `aqi:${target.slug}:${target.lat.toFixed(2)},${target.lon.toFixed(2)}`;
 
     const loaded = await this.cache.getOrLoad<AirSnapshot>(
       cacheKey,
@@ -122,7 +123,11 @@ export class AirQualityService {
       typeof params.lat === "number" &&
       typeof params.lon === "number" &&
       Number.isFinite(params.lat) &&
-      Number.isFinite(params.lon)
+      Number.isFinite(params.lon) &&
+      params.lat >= -90 &&
+      params.lat <= 90 &&
+      params.lon >= -180 &&
+      params.lon <= 180
     ) {
       const name = params.name?.trim() || "Selected Location";
       return {

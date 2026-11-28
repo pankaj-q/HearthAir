@@ -149,6 +149,8 @@ export class SqliteHouseholdRepository implements HouseholdRepository {
 }
 
 export class SqliteAirSnapshotRepository implements AirSnapshotRepository {
+  private writesSincePrune = 0;
+
   constructor(private readonly db: DatabaseSync) {}
 
   save(snapshot: AirSnapshot): void {
@@ -169,6 +171,14 @@ export class SqliteAirSnapshotRepository implements AirSnapshotRepository {
         snapshot.source,
         snapshot.fetchedAt
       );
+
+    // Keep local SQLite snapshot history bounded to 7 days
+    this.writesSincePrune += 1;
+    if (this.writesSincePrune >= 50) {
+      this.writesSincePrune = 0;
+      const cutoff = new Date(Date.now() - 7 * 86_400_000).toISOString();
+      this.db.prepare("DELETE FROM air_snapshots WHERE fetched_at < ?").run(cutoff);
+    }
   }
 
   getLatestByCity(citySlug: string): AirSnapshot | null {

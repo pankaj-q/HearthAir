@@ -55,6 +55,17 @@ describe("System Design Infrastructure", () => {
     expect(d3.retryAfterSeconds).toBeGreaterThanOrEqual(1);
   });
 
+  it("bounds rate-limit bucket memory under unique-key floods", () => {
+    const store = new MemoryRateLimitStore(100);
+    for (let i = 0; i < 150; i += 1) {
+      const d = store.consume(`flood:${i}`, 5, 60_000);
+      expect(d.allowed).toBe(true);
+    }
+    // Original oldest keys were evicted cleanly without crashing or unbounded growth
+    const afterEvict = store.consume("flood:0", 5, 60_000);
+    expect(afterEvict.remaining).toBe(4);
+  });
+
   it("trips circuit breaker after threshold failures and recovers on half-open success", async () => {
     vi.useFakeTimers();
     try {

@@ -3,7 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
+import { secureHeaders } from "hono/secure-headers";
 import { loadConfig, type AppConfig } from "./config.js";
 import type { DatabaseClient } from "./db/client.js";
 import {
@@ -52,7 +54,26 @@ export function createApp({ dbClient, config = loadConfig() }: AppDependencies):
   );
   const assistantService = new AssistantService(config.geminiApiKey, geminiBreaker);
 
-  app.use("/api/*", cors());
+  // Baseline HTTP security headers
+  app.use("*", secureHeaders());
+
+  app.use(
+    "/api/*",
+    cors({
+      origin: config.allowedOrigin ?? "*",
+      allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+      allowHeaders: ["Content-Type", "X-Household-Id", "X-Request-Id"],
+    })
+  );
+
+  // Reject oversized JSON payloads on mutating API routes
+  app.use(
+    "/api/*",
+    bodyLimit({
+      maxSize: 16 * 1024,
+      onError: (c) => c.json({ error: "Payload too large (max 16 KB)" }, 413),
+    })
+  );
 
   // Attach request tracing ID for observability across load-balanced instances
   app.use("/api/*", async (c, next) => {
@@ -69,6 +90,7 @@ export function createApp({ dbClient, config = loadConfig() }: AppDependencies):
       windowMs: config.rateLimitWindowMs,
       maxRequests: config.rateLimitMaxReads,
       keyPrefix: "read-aqi",
+      trustProxy: config.trustProxy,
     })
   );
   app.use(
@@ -78,6 +100,7 @@ export function createApp({ dbClient, config = loadConfig() }: AppDependencies):
       windowMs: config.rateLimitWindowMs,
       maxRequests: config.rateLimitMaxReads,
       keyPrefix: "family",
+      trustProxy: config.trustProxy,
     })
   );
   app.post(
@@ -87,6 +110,7 @@ export function createApp({ dbClient, config = loadConfig() }: AppDependencies):
       windowMs: config.rateLimitWindowMs,
       maxRequests: config.rateLimitMaxAssistant,
       keyPrefix: "assistant-post",
+      trustProxy: config.trustProxy,
     })
   );
   app.use(
@@ -96,6 +120,7 @@ export function createApp({ dbClient, config = loadConfig() }: AppDependencies):
       windowMs: config.rateLimitWindowMs,
       maxRequests: config.rateLimitMaxReads,
       keyPrefix: "assistant-history",
+      trustProxy: config.trustProxy,
     })
   );
 
@@ -113,6 +138,11 @@ export function createApp({ dbClient, config = loadConfig() }: AppDependencies):
     "/api/v1/assistant",
     createAssistantRoutes(householdRepo, plannerRepo, assistantRepo, airService, assistantService)
   );
+
+  // Explicit JSON 404 for unknown /api/* routes even when production SPA serving is enabled
+  app.all("/api/*", (c) => {
+    return c.json({ error: "Not Found", path: c.req.path }, 404);
+  });
 
   // In production, serve built Vite SPA assets from ./dist on the same stateless server
   if (config.nodeEnv === "production" && fs.existsSync(path.resolve(process.cwd(), "dist"))) {

@@ -120,4 +120,33 @@ describe("HearthAir REST API Integration", () => {
     const histBody = (await histRes.json()) as { messages: unknown[] };
     expect(histBody.messages).toEqual([]);
   });
+
+  it("enforces security headers, body size caps, coordinate bounds, and JSON 404s", async () => {
+    const res = await app.request("/api/v1/health/live");
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+
+    const badCoordRes = await app.request("/api/v1/family/profile", {
+      method: "PUT",
+      headers: { "X-Household-Id": "hh-sec", "Content-Type": "application/json" },
+      body: JSON.stringify({ latitude: 999 }),
+    });
+    expect(badCoordRes.status).toBe(400);
+
+    const bigPayload = JSON.stringify({ question: "a".repeat(20_000) });
+    const tooBigRes = await app.request("/api/v1/assistant", {
+      method: "POST",
+      headers: { "X-Household-Id": "hh-sec", "Content-Type": "application/json" },
+      body: bigPayload,
+    });
+    expect(tooBigRes.status).toBe(413);
+
+    const prodApp = createApp({
+      dbClient,
+      config: { ...config, nodeEnv: "production" },
+    });
+    const missingApiRes = await prodApp.request("/api/v1/does-not-exist");
+    expect(missingApiRes.status).toBe(404);
+    const missingBody = (await missingApiRes.json()) as { error: string };
+    expect(missingBody.error).toBe("Not Found");
+  });
 });

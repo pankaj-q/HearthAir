@@ -1,3 +1,4 @@
+import { getConnInfo } from "@hono/node-server/conninfo";
 import type { MiddlewareHandler } from "hono";
 
 export interface RateLimitDecision {
@@ -22,7 +23,12 @@ interface WindowBucket {
 
 export class MemoryRateLimitStore implements RateLimitStore {
   private readonly buckets = new Map<string, WindowBucket>();
+  private readonly maxBuckets: number;
   private opsSincePrune = 0;
+
+  constructor(maxBuckets = 10_000) {
+    this.maxBuckets = Math.max(100, maxBuckets);
+  }
 
   consume(key: string, limit: number, windowMs: number): RateLimitDecision {
     const now = Date.now();
@@ -34,6 +40,12 @@ export class MemoryRateLimitStore implements RateLimitStore {
 
     let bucket = this.buckets.get(key);
     if (!bucket || now >= bucket.resetAt) {
+      if (!bucket && this.buckets.size >= this.maxBuckets) {
+        const oldestKey = this.buckets.keys().next().value;
+        if (oldestKey !== undefined) {
+          this.buckets.delete(oldestKey);
+        }
+      }
       bucket = { count: 0, resetAt: now + windowMs };
       this.buckets.set(key, bucket);
     }
@@ -67,21 +79,43 @@ export interface RateLimiterOptions {
   windowMs: number;
   maxRequests: number;
   keyPrefix: string;
+  trustProxy?: boolean;
 }
 
-function resolveClientIdentifier(c: Parameters<MiddlewareHandler>[0]): string {
+function resolveClientIdentifier(
+  c: Parameters<MiddlewareHandler>[0],
+  trustProxy: boolean
+): string {
+  if (trustProxy) {
+    const forwardedFor = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
+    const realIp = c.req.header("x-real-ip")?.trim();
+    if (forwardedFor || realIp) {
+      return forwardedFor || realIp || "proxy-client";
+    }
+  }
+
+  // Prefer genuine TCP peer address so callers cannot bypass quotas by rotating headers
+  try {
+    const conn = getConnInfo(c);
+    if (conn.remote.address) {
+      return conn.remote.address;
+    }
+  } catch {
+    // Expected in in-memory unit tests using app.request() without a Node socket
+  }
+
   const householdId = c.req.header("x-household-id")?.trim();
-  const forwardedFor = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
-  const realIp = c.req.header("x-real-ip")?.trim();
-  return householdId || forwardedFor || realIp || "local-client";
+  return householdId || "local-client";
 }
 
 /**
  * Hono rate-limiting middleware emitting standard X-RateLimit-* and Retry-After headers.
  */
 export function createRateLimiter(options: RateLimiterOptions): MiddlewareHandler {
+  const trustProxy = Boolean(options.trustProxy);
+
   return async (c, next) => {
-    const clientKey = `${options.keyPrefix}:${resolveClientIdentifier(c)}`;
+    const clientKey = `${options.keyPrefix}:${resolveClientIdentifier(c, trustProxy)}`;
     const decision = options.store.consume(
       clientKey,
       options.maxRequests,

@@ -86,6 +86,26 @@ export function createFamilyRoutes(
       return c.json({ error: "Invalid JSON payload" }, 400);
     }
 
+    if (
+      body.latitude !== undefined &&
+      (typeof body.latitude !== "number" ||
+        !Number.isFinite(body.latitude) ||
+        body.latitude < -90 ||
+        body.latitude > 90)
+    ) {
+      return c.json({ error: "Invalid latitude (expected -90 to 90)" }, 400);
+    }
+
+    if (
+      body.longitude !== undefined &&
+      (typeof body.longitude !== "number" ||
+        !Number.isFinite(body.longitude) ||
+        body.longitude < -180 ||
+        body.longitude > 180)
+    ) {
+      return c.json({ error: "Invalid longitude (expected -180 to 180)" }, 400);
+    }
+
     const updated: FamilyProfile = {
       ...current,
       citySlug:
