@@ -11,10 +11,11 @@ const server = serve(
   {
     fetch: app.fetch,
     port: config.port,
+    hostname: "0.0.0.0",
   },
   (info) => {
     console.log(
-      `[HearthAir API] listening on http://localhost:${info.port} (sqlite=${dbClient.journalMode})`
+      `[HearthAir API] listening on http://0.0.0.0:${info.port} (sqlite=${dbClient.journalMode})`
     );
   }
 );
