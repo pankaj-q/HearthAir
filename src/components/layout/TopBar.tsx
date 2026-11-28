@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Wind, MapPin, SlidersHorizontal, Activity, Search } from "lucide-react";
 import { CITY_PRESETS } from "@shared/aqi";
 import type { CityPreset, FamilyProfile, HealthReadinessResponse } from "@shared/types";
@@ -21,23 +21,48 @@ export function TopBar({
 }: TopBarProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<CityPreset[]>([]);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
   const [searching, setSearching] = useState(false);
+  const searchBoxRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    function handleOutsideClick(event: PointerEvent) {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(event.target as Node)) {
+        setDropdownOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setDropdownOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", handleOutsideClick);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsideClick);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
 
   async function handleSearch(e: FormEvent) {
     e.preventDefault();
     const trimmed = query.trim();
     if (!trimmed) {
-      setResults([]);
+      setResults(CITY_PRESETS);
+      setDropdownOpen(true);
       return;
     }
     setSearching(true);
     try {
       const data = await hearthApi.searchCities(trimmed);
       setResults(data.cities);
+      setDropdownOpen(true);
     } finally {
       setSearching(false);
     }
   }
+
+  const displayedCities = query.trim() ? results : CITY_PRESETS;
 
   return (
     <header className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
@@ -73,10 +98,10 @@ export function TopBar({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <search className="relative">
+          <search ref={searchBoxRef} className="relative">
             <form onSubmit={handleSearch} className="flex items-center gap-1.5">
               <label htmlFor="city-search-input" className="sr-only">
-                Search city
+                Search or pick a city
               </label>
               <div className="relative">
                 <MapPin
@@ -88,7 +113,11 @@ export function TopBar({
                   type="search"
                   name="city"
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onFocus={() => setDropdownOpen(true)}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    if (!e.target.value.trim()) setResults(CITY_PRESETS);
+                  }}
                   placeholder={profile ? `City: ${profile.cityName}` : "Search city…"}
                   autoCorrect="off"
                   autoCapitalize="none"
@@ -106,29 +135,40 @@ export function TopBar({
               </button>
             </form>
 
-            {results.length > 0 && (
+            {dropdownOpen && displayedCities.length > 0 && (
               <div
                 role="region"
-                aria-label="Matching cities"
+                aria-label="City options"
                 className="absolute left-0 right-0 top-11 z-20 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 shadow-sm"
               >
-                <ul className="max-h-56 overflow-y-auto">
-                  {results.map((city) => (
-                    <li key={`${city.slug}-${city.latitude}`}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSelectCity(city);
-                          setResults([]);
-                          setQuery("");
-                        }}
-                        className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs hover:bg-[var(--bg-subtle)]"
-                      >
-                        <span className="font-medium text-[var(--ink-primary)]">{city.name}</span>
-                        <span className="text-[var(--ink-muted)]">{city.country}</span>
-                      </button>
-                    </li>
-                  ))}
+                {!query.trim() && (
+                  <p className="px-3 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--ink-muted)]">
+                    Winter Benchmark Cities
+                  </p>
+                )}
+                <ul className="max-h-60 overflow-y-auto">
+                  {displayedCities.map((city) => {
+                    const isCurrent = profile?.citySlug === city.slug;
+                    return (
+                      <li key={`${city.slug}-${city.latitude}`}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectCity(city);
+                            setDropdownOpen(false);
+                            setResults([]);
+                            setQuery("");
+                          }}
+                          className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs hover:bg-[var(--bg-subtle)] ${
+                            isCurrent ? "bg-[var(--accent-pine-tint)]/60 font-semibold" : ""
+                          }`}
+                        >
+                          <span className="text-[var(--ink-primary)]">{city.name}</span>
+                          <span className="text-[var(--ink-muted)]">{city.country}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             )}

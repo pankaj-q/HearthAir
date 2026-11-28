@@ -1,5 +1,5 @@
-import { useState, type FormEvent, type KeyboardEvent } from "react";
-import { MessageSquare, Send, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { MessageSquare, Send, Sparkles, Trash2 } from "lucide-react";
 import type { AssistantHistoryItem } from "@shared/types";
 import { Card } from "@/components/ui/Card";
 
@@ -10,6 +10,8 @@ interface SmogAssistantProps {
   mode: "gemini" | "deterministic";
   loading: boolean;
   onAsk: (question: string) => void;
+  onClear: () => void;
+  onSelectActionHint: (hint: string) => void;
 }
 
 const QUICK_PROMPTS = [
@@ -26,8 +28,21 @@ export function SmogAssistant({
   mode,
   loading,
   onAsk,
+  onClear,
+  onSelectActionHint,
 }: SmogAssistantProps) {
   const [input, setInput] = useState("");
+  const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    endRef.current?.scrollIntoView({
+      behavior: prefersReducedMotion ? "auto" : "smooth",
+      block: "nearest",
+    });
+  }, [messages.length, loading]);
 
   function submitQuestion() {
     const trimmed = input.trim();
@@ -71,9 +86,29 @@ export function SmogAssistant({
             </div>
           </div>
 
-          <span className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-secondary)]">
-            {mode === "gemini" ? "Gemini 4" : "Local Engine"}
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span
+              title={
+                mode === "gemini"
+                  ? "Powered by Gemini 4 Hydrogen"
+                  : "Instant private local reasoning engine"
+              }
+              className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-secondary)]"
+            >
+              {mode === "gemini" ? "Gemini 4" : "Local Engine"}
+            </span>
+            {messages.length > 0 && (
+              <button
+                type="button"
+                onClick={onClear}
+                aria-label="Clear conversation"
+                title="Clear conversation"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-hairline)] text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="mb-3 flex flex-wrap gap-1.5">
@@ -116,18 +151,21 @@ export function SmogAssistant({
           {loading && (
             <p className="text-xs text-[var(--ink-muted)]">Checking your home profile &amp; AQI…</p>
           )}
+          <div ref={endRef} />
         </div>
 
         {actionHints.length > 0 && (
           <div className="mb-3 flex flex-wrap gap-1.5">
             {actionHints.map((hint) => (
-              <span
+              <button
                 key={hint}
-                className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-pine-tint)] px-2 py-1 text-[11px] font-medium text-[var(--accent-pine)]"
+                type="button"
+                onClick={() => onSelectActionHint(hint)}
+                className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-pine-tint)] px-2 py-1 text-[11px] font-medium text-[var(--accent-pine)] hover:bg-[var(--accent-pine)] hover:text-white transition-colors"
               >
-                <Sparkles className="h-3 w-3" aria-hidden="true" />
-                {hint}
-              </span>
+                <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>{hint}</span>
+              </button>
             ))}
           </div>
         )}

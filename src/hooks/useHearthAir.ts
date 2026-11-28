@@ -20,6 +20,7 @@ export interface UseHearthAirState {
   busyAction: boolean;
   assistantLoading: boolean;
   error: string | null;
+  statusMessage: string | null;
 }
 
 export function useHearthAir() {
@@ -34,7 +35,16 @@ export function useHearthAir() {
     busyAction: false,
     assistantLoading: false,
     error: null,
+    statusMessage: null,
   });
+
+  useEffect(() => {
+    if (!state.statusMessage) return;
+    const timer = window.setTimeout(() => {
+      setState((prev) => ({ ...prev, statusMessage: null }));
+    }, 3500);
+    return () => window.clearTimeout(timer);
+  }, [state.statusMessage]);
 
   const refreshHealth = useCallback(async () => {
     try {
@@ -99,7 +109,13 @@ export function useHearthAir() {
             name: city.name,
           }),
         ]);
-        setState((prev) => ({ ...prev, familyState, air, busyAction: false }));
+        setState((prev) => ({
+          ...prev,
+          familyState,
+          air,
+          busyAction: false,
+          statusMessage: `Switched briefing to ${city.name}.`,
+        }));
         void refreshHealth();
       } catch (err) {
         setState((prev) => ({
@@ -117,7 +133,12 @@ export function useHearthAir() {
       setState((prev) => ({ ...prev, busyAction: true, error: null }));
       try {
         const familyState = await hearthApi.updateProfile(patch);
-        setState((prev) => ({ ...prev, familyState, busyAction: false }));
+        setState((prev) => ({
+          ...prev,
+          familyState,
+          busyAction: false,
+          statusMessage: "Household setup saved and routines re-ranked.",
+        }));
         void refreshHealth();
       } catch (err) {
         setState((prev) => ({
@@ -199,6 +220,23 @@ export function useHearthAir() {
     [state.air?.usAqi, refreshHealth]
   );
 
+  const clearAssistant = useCallback(async () => {
+    try {
+      await hearthApi.clearAssistantHistory();
+      setState((prev) => ({
+        ...prev,
+        messages: [],
+        actionHints: [],
+        statusMessage: "Advisor conversation cleared.",
+      }));
+    } catch (err) {
+      setState((prev) => ({
+        ...prev,
+        error: err instanceof Error ? err.message : "Could not clear conversation.",
+      }));
+    }
+  }, []);
+
   return {
     ...state,
     reload: loadAll,
@@ -208,5 +246,6 @@ export function useHearthAir() {
     toggleRoutine,
     toggleHack,
     askAssistant,
+    clearAssistant,
   };
 }

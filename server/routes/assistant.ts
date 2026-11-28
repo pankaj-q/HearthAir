@@ -25,6 +25,12 @@ export function createAssistantRoutes(
     return c.json({ messages }, 200);
   });
 
+  router.delete("/history", (c) => {
+    const householdId = resolveHouseholdId(c.req.header("x-household-id"));
+    assistantRepo.clear(householdId);
+    return c.json({ cleared: true }, 200);
+  });
+
   router.post("/", async (c) => {
     const householdId = resolveHouseholdId(c.req.header("x-household-id"));
     const body = (await c.req.json().catch(() => null)) as { question?: string } | null;

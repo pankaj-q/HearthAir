@@ -1,4 +1,5 @@
-import { Clock, Shield, Sparkles } from "lucide-react";
+import { useState } from "react";
+import { Clock, Home, Shield, SlidersHorizontal, Sparkles } from "lucide-react";
 import { computeVentilationWindow, getAqiGuidance } from "@shared/aqi";
 import type { AirSnapshot, FamilyProfile } from "@shared/types";
 import { SeverityBadge, TagPill } from "@/components/ui/Badge";
@@ -7,13 +8,34 @@ import { Card } from "@/components/ui/Card";
 interface SmogBriefingProps {
   air: AirSnapshot;
   profile: FamilyProfile;
+  onOpenFamilyDialog: () => void;
 }
 
-export function SmogBriefing({ air, profile }: SmogBriefingProps) {
+const HEATING_LABELS: Record<FamilyProfile["heatingSource"], string> = {
+  electric: "Electric / heat pump",
+  gas: "Gas heating",
+  wood_or_pellet: "Wood / pellet fire",
+  district: "District heat",
+};
+
+const COMMUTE_LABELS: Record<FamilyProfile["commuteMode"], string> = {
+  car_mixed: "Car commute",
+  ev_or_carpool: "EV / carpool",
+  walk_transit: "Walk / transit",
+  work_from_home: "Home-based",
+};
+
+export function SmogBriefing({ air, profile, onOpenFamilyDialog }: SmogBriefingProps) {
+  const currentHour = new Date().getHours();
+  const [selectedHour, setSelectedHour] = useState<number>(currentHour);
+
   const hasSensitive = profile.kidsCount > 0 || profile.hasAsthmaOrElderly;
   const guidance = getAqiGuidance(air.severity, hasSensitive);
   const ventilation = computeVentilationWindow(air.hourly);
   const maxHourlyPm = Math.max(40, ...air.hourly.map((h) => h.pm25));
+
+  const inspectedPoint =
+    air.hourly.find((h) => h.hour24 === selectedHour) ?? air.hourly[0] ?? null;
 
   return (
     <Card className="p-5 sm:p-6">
@@ -64,6 +86,41 @@ export function SmogBriefing({ air, profile }: SmogBriefingProps) {
         </div>
       </div>
 
+      {/* Visible Household Context Strip */}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-[var(--ink-secondary)]">
+          <span className="inline-flex items-center gap-1.5 font-medium text-[var(--ink-primary)]">
+            <Home className="h-3.5 w-3.5 text-[var(--accent-pine)]" aria-hidden="true" />
+            Tailored for:
+          </span>
+          <span>
+            {profile.kidsCount === 0
+              ? "No kids"
+              : `${profile.kidsCount} ${profile.kidsCount === 1 ? "child" : "children"}`}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>{HEATING_LABELS[profile.heatingSource]}</span>
+          <span aria-hidden="true">·</span>
+          <span>{COMMUTE_LABELS[profile.commuteMode]}</span>
+          <span aria-hidden="true">·</span>
+          <span>{profile.hasHepaPurifier ? "HEPA purifier active" : "No HEPA purifier"}</span>
+          {profile.hasAsthmaOrElderly && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="font-medium text-[var(--accent-pine)]">Respiratory care</span>
+            </>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onOpenFamilyDialog}
+          className="inline-flex items-center gap-1 font-medium text-[var(--accent-pine)] hover:underline"
+        >
+          <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
+          <span>Edit setup</span>
+        </button>
+      </div>
+
       <div className="mt-5 grid gap-4 border-t border-[var(--border-hairline)] pt-5 lg:grid-cols-12">
         <div className="space-y-2 lg:col-span-5">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[var(--accent-pine)]">
@@ -82,38 +139,85 @@ export function SmogBriefing({ air, profile }: SmogBriefingProps) {
         </div>
 
         <div className="lg:col-span-7">
-          <div className="mb-2 flex items-center justify-between text-xs text-[var(--ink-muted)]">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
             <span className="inline-flex items-center gap-1 font-medium text-[var(--ink-secondary)]">
               <Sparkles className="h-3.5 w-3.5 text-[var(--accent-pine)]" aria-hidden="true" />
-              24-Hour Smog Curve (lowest window highlighted)
+              {inspectedPoint ? (
+                <span className="tabular-nums">
+                  {inspectedPoint.hour24 === currentHour ? "Now · " : ""}
+                  {inspectedPoint.hourLabel}:{" "}
+                  <strong className="text-[var(--ink-primary)]">
+                    {Math.round(inspectedPoint.pm25)} µg/m³
+                  </strong>{" "}
+                  (AQI {inspectedPoint.usAqi})
+                </span>
+              ) : (
+                "24-Hour Smog Curve"
+              )}
             </span>
-            <span className="tabular-nums">Peak {Math.round(maxHourlyPm)} µg/m³</span>
+
+            <div className="flex items-center gap-3 text-[11px]">
+              <span className="inline-flex items-center gap-1">
+                <span
+                  className="inline-block h-2 w-2 rounded-full bg-[var(--ink-primary)]"
+                  aria-hidden="true"
+                />
+                Now
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span
+                  className="inline-block h-2 w-2 rounded-sm bg-[var(--accent-pine)]"
+                  aria-hidden="true"
+                />
+                Cleanest window
+              </span>
+              <span className="tabular-nums hidden sm:inline">
+                Peak {Math.round(maxHourlyPm)} µg/m³
+              </span>
+            </div>
           </div>
+
           <div
-            className="flex h-16 items-end gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 pb-2 pt-3"
-            role="img"
-            aria-label={`Hourly PM2.5 curve. Cleanest window is ${ventilation.bestWindowLabel}.`}
+            className="flex h-16 items-end gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2 pb-2 pt-3"
+            role="group"
+            aria-label="Hourly PM2.5 curve. Select an hour to inspect."
           >
             {air.hourly.slice(0, 24).map((point) => {
-              const heightPct = Math.max(14, Math.round((point.pm25 / maxHourlyPm) * 100));
+              const heightPct = Math.max(16, Math.round((point.pm25 / maxHourlyPm) * 100));
               const inCleanWindow =
                 point.hour24 >= ventilation.bestStartHour &&
                 point.hour24 < ventilation.bestEndHour;
+              const isNow = point.hour24 === currentHour;
+              const isSelected = point.hour24 === selectedHour;
+
               return (
-                <div
+                <button
                   key={point.hour24}
-                  title={`${point.hourLabel}: ${Math.round(point.pm25)} µg/m³ (AQI ${point.usAqi})`}
-                  className="flex h-full flex-1 items-end"
+                  type="button"
+                  aria-pressed={isSelected}
+                  aria-label={`${point.hourLabel}: ${Math.round(point.pm25)} µg/m³, US AQI ${point.usAqi}${isNow ? " (current hour)" : ""}`}
+                  onMouseEnter={() => setSelectedHour(point.hour24)}
+                  onFocus={() => setSelectedHour(point.hour24)}
+                  onClick={() => setSelectedHour(point.hour24)}
+                  className="group relative flex h-full flex-1 items-end focus-visible:outline-offset-1"
                 >
-                  <div
+                  {isNow && (
+                    <span
+                      className="absolute -top-1.5 left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-[var(--ink-primary)]"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span
                     style={{ height: `${heightPct}%` }}
-                    className={`w-full rounded-sm transition-all ${
+                    className={`w-full rounded-sm transition-colors ${
                       inCleanWindow
                         ? "bg-[var(--accent-pine)]"
-                        : "bg-[var(--border-strong)]/70"
+                        : isSelected
+                          ? "bg-[var(--ink-secondary)]"
+                          : "bg-[var(--border-strong)]/70 group-hover:bg-[var(--ink-muted)]"
                     }`}
                   />
-                </div>
+                </button>
               );
             })}
           </div>

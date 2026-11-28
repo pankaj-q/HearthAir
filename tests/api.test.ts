@@ -95,4 +95,29 @@ describe("HearthAir REST API Integration", () => {
     expect(r3.status).toBe(429);
     expect(r3.headers.get("Retry-After")).toBeTruthy();
   });
+
+  it("clears persisted assistant conversation history", async () => {
+    const clearHeaders = {
+      "X-Household-Id": "hh-clear-test",
+      "Content-Type": "application/json",
+    };
+
+    await app.request("/api/v1/assistant", {
+      method: "POST",
+      headers: clearHeaders,
+      body: JSON.stringify({ question: "Best time to open windows?" }),
+    });
+
+    const delRes = await app.request("/api/v1/assistant/history", {
+      method: "DELETE",
+      headers: clearHeaders,
+    });
+    expect(delRes.status).toBe(200);
+
+    const histRes = await app.request("/api/v1/assistant/history", {
+      headers: clearHeaders,
+    });
+    const histBody = (await histRes.json()) as { messages: unknown[] };
+    expect(histBody.messages).toEqual([]);
+  });
 });

@@ -1,18 +1,23 @@
-import { ArrowDownRight, Gauge, Leaf, ShieldCheck } from "lucide-react";
+import { ArrowDownRight, ArrowRight, Gauge, Leaf, ShieldCheck } from "lucide-react";
 import type { ImpactSummary } from "@shared/types";
 import { Card } from "@/components/ui/Card";
 
 interface ImpactInsightsProps {
   impact: ImpactSummary;
   weeklyCompletions: number;
+  onNavigateTab: (tab: "routines" | "hacks") => void;
 }
 
-export function ImpactInsights({ impact, weeklyCompletions }: ImpactInsightsProps) {
-  const outdoorWidth = 100;
-  const indoorWidth = Math.max(
-    8,
-    Math.round((impact.estimatedIndoorPm25 / Math.max(1, impact.outdoorPm25)) * 100)
-  );
+const WHO_GUIDELINE_PM25 = 15;
+
+export function ImpactInsights({
+  impact,
+  weeklyCompletions,
+  onNavigateTab,
+}: ImpactInsightsProps) {
+  const maxRef = Math.max(WHO_GUIDELINE_PM25, impact.outdoorPm25, 1);
+  const indoorWidth = Math.max(8, Math.round((impact.estimatedIndoorPm25 / maxRef) * 100));
+  const whoMarkerPct = Math.min(96, Math.max(4, Math.round((WHO_GUIDELINE_PM25 / maxRef) * 100)));
 
   return (
     <section aria-labelledby="impact-heading" className="space-y-4">
@@ -72,10 +77,37 @@ export function ImpactInsights({ impact, weeklyCompletions }: ImpactInsightsProp
         </Card>
       </div>
 
+      {impact.readinessScore < 60 && (
+        <Card className="flex flex-col gap-3 border-[var(--accent-pine)]/35 bg-[var(--accent-pine-tint)]/35 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-0.5">
+            <p className="text-xs font-semibold text-[var(--accent-pine)]">
+              Highest-impact next step
+            </p>
+            <p className="text-xs text-[var(--ink-secondary)]">
+              Enable a bedroom sanctuary or DIY Corsi-Rosenthal filter to pull indoor PM2.5 closer
+              to WHO 24h safe levels ({WHO_GUIDELINE_PM25} µg/m³).
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateTab("hacks")}
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[var(--accent-pine)] px-3 text-xs font-medium text-white hover:bg-[var(--accent-pine-hover)]"
+          >
+            <span>Explore Indoor Hacks</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </Card>
+      )}
+
       <Card className="space-y-4 p-5">
-        <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
-          Outdoor vs. Estimated Indoor Breathing Air
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
+            Outdoor vs. Estimated Indoor Breathing Air
+          </h3>
+          <span className="tabular-nums text-[11px] font-medium text-[var(--ink-muted)]">
+            WHO 24h target: {WHO_GUIDELINE_PM25} µg/m³
+          </span>
+        </div>
 
         <div className="space-y-3">
           <div>
@@ -85,10 +117,12 @@ export function ImpactInsights({ impact, weeklyCompletions }: ImpactInsightsProp
                 {impact.outdoorPm25} µg/m³
               </span>
             </div>
-            <div className="h-3 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+            <div className="relative h-3 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+              <div className="h-full w-full rounded-full bg-[var(--border-strong)]" />
               <div
-                className="h-full rounded-full bg-[var(--border-strong)]"
-                style={{ width: `${outdoorWidth}%` }}
+                title={`WHO 24h guideline: ${WHO_GUIDELINE_PM25} µg/m³`}
+                style={{ left: `${whoMarkerPct}%` }}
+                className="absolute bottom-0 top-0 w-0.5 bg-[var(--ink-primary)]"
               />
             </div>
           </div>
@@ -102,10 +136,15 @@ export function ImpactInsights({ impact, weeklyCompletions }: ImpactInsightsProp
                 {impact.estimatedIndoorPm25} µg/m³
               </span>
             </div>
-            <div className="h-3 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+            <div className="relative h-3 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
               <div
                 className="h-full rounded-full bg-[var(--accent-pine)] transition-all"
                 style={{ width: `${indoorWidth}%` }}
+              />
+              <div
+                title={`WHO 24h guideline: ${WHO_GUIDELINE_PM25} µg/m³`}
+                style={{ left: `${whoMarkerPct}%` }}
+                className="absolute bottom-0 top-0 w-0.5 bg-[var(--ink-primary)]"
               />
             </div>
           </div>
@@ -116,10 +155,19 @@ export function ImpactInsights({ impact, weeklyCompletions }: ImpactInsightsProp
             What is moving the needle right now
           </h4>
           {impact.breakdown.length === 0 ? (
-            <p className="text-xs text-[var(--ink-secondary)]">
-              Enable an indoor air hack or check off a daily routine to see its exact contribution
-              here.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-secondary)]">
+              <span>
+                Enable an indoor air hack or check off a daily routine to see its exact contribution
+                here.
+              </span>
+              <button
+                type="button"
+                onClick={() => onNavigateTab("routines")}
+                className="font-medium text-[var(--accent-pine)] hover:underline"
+              >
+                Go to Routines →
+              </button>
+            </div>
           ) : (
             <ul className="space-y-2">
               {impact.breakdown.map((item) => (

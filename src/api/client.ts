@@ -76,6 +76,11 @@ export const hearthApi = {
   getAssistantHistory: () =>
     apiRequest<{ messages: AssistantHistoryItem[] }>("/api/v1/assistant/history"),
 
+  clearAssistantHistory: () =>
+    apiRequest<{ cleared: boolean }>("/api/v1/assistant/history", {
+      method: "DELETE",
+    }),
+
   askAssistant: (question: string) =>
     apiRequest<AssistantReply>("/api/v1/assistant", {
       method: "POST",

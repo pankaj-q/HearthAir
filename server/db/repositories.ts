@@ -44,6 +44,7 @@ export interface AssistantRepository {
     content: string,
     aqiContext: number | null
   ): StoredAssistantMessage;
+  clear(householdId: string): void;
 }
 
 export function createDefaultHousehold(id: string): FamilyProfile {
@@ -354,5 +355,11 @@ export class SqliteAssistantRepository implements AssistantRepository {
       aqiContext,
       createdAt,
     };
+  }
+
+  clear(householdId: string): void {
+    this.db
+      .prepare("DELETE FROM assistant_messages WHERE household_id = ?")
+      .run(householdId);
   }
 }

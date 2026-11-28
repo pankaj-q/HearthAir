@@ -80,13 +80,22 @@ export function createApp({ dbClient, config = loadConfig() }: AppDependencies):
       keyPrefix: "family",
     })
   );
-  app.use(
-    "/api/v1/assistant/*",
+  app.post(
+    "/api/v1/assistant",
     createRateLimiter({
       store: rateLimitStore,
       windowMs: config.rateLimitWindowMs,
       maxRequests: config.rateLimitMaxAssistant,
-      keyPrefix: "assistant",
+      keyPrefix: "assistant-post",
+    })
+  );
+  app.use(
+    "/api/v1/assistant/history",
+    createRateLimiter({
+      store: rateLimitStore,
+      windowMs: config.rateLimitWindowMs,
+      maxRequests: config.rateLimitMaxReads,
+      keyPrefix: "assistant-history",
     })
   );
 

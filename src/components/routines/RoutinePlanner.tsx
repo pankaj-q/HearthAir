@@ -26,20 +26,26 @@ export function RoutinePlanner({ routines, busy, onToggleRoutine }: RoutinePlann
       : routines.filter((item) => item.timeOfDay === timeFilter);
 
   const completedCount = routines.filter((r) => r.completed).length;
+  const pct = routines.length > 0 ? Math.round((completedCount / routines.length) * 100) : 0;
 
   return (
     <section aria-labelledby="routines-heading" className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+        <div className="space-y-1.5">
           <h2 id="routines-heading" className="text-lg font-semibold text-[var(--ink-primary)]">
             Low-Emission Daily Routines
           </h2>
-          <p className="text-xs text-[var(--ink-secondary)]">
-            Practical swaps ordered for your household ·{" "}
+          <div className="flex items-center gap-3 text-xs text-[var(--ink-secondary)]">
             <span className="tabular-nums font-medium text-[var(--accent-pine)]">
-              {completedCount}/{routines.length} completed today
+              {completedCount}/{routines.length} completed ({pct}%)
             </span>
-          </p>
+            <progress
+              aria-label="Daily routine completion progress"
+              value={completedCount}
+              max={Math.max(1, routines.length)}
+              className="h-2 w-28 overflow-hidden rounded-full accent-[var(--accent-pine)]"
+            />
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by time of day">

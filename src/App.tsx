@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertCircle, BarChart3, CheckSquare, Sparkles } from "lucide-react";
+import { AlertCircle, BarChart3, CheckCircle2, CheckSquare, Sparkles } from "lucide-react";
 import { SmogAssistant } from "@/components/assistant/SmogAssistant";
 import { ImpactInsights } from "@/components/impact/ImpactInsights";
 import { IndoorHacksLab } from "@/components/indoor/IndoorHacksLab";
@@ -24,6 +24,7 @@ export default function App() {
     busyAction,
     assistantLoading,
     error,
+    statusMessage,
     reload,
     refreshHealth,
     selectCity,
@@ -31,11 +32,27 @@ export default function App() {
     toggleRoutine,
     toggleHack,
     askAssistant,
+    clearAssistant,
   } = useHearthAir();
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("routines");
   const [familyDialogOpen, setFamilyDialogOpen] = useState(false);
   const [systemDialogOpen, setSystemDialogOpen] = useState(false);
+
+  function handleActionHintClick(hint: string) {
+    const lower = hint.toLowerCase();
+    if (
+      lower.includes("sleep") ||
+      lower.includes("mop") ||
+      lower.includes("seal") ||
+      lower.includes("filter") ||
+      lower.includes("purifier")
+    ) {
+      setActiveTab("hacks");
+      return;
+    }
+    setActiveTab("routines");
+  }
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -48,6 +65,19 @@ export default function App() {
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        {/* Centralized polite live region for confirmations */}
+        <div aria-live="polite" className="mb-4 empty:mb-0">
+          {statusMessage && (
+            <div
+              role="status"
+              className="flex items-center gap-2 rounded-xl border border-[var(--accent-pine)]/30 bg-[var(--accent-pine-tint)] px-4 py-2.5 text-xs font-medium text-[var(--accent-pine)]"
+            >
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{statusMessage}</span>
+            </div>
+          )}
+        </div>
+
         {error && (
           <div
             role="alert"
@@ -73,7 +103,11 @@ export default function App() {
           </div>
         ) : (
           <div className="space-y-6">
-            <SmogBriefing air={air} profile={familyState.profile} />
+            <SmogBriefing
+              air={air}
+              profile={familyState.profile}
+              onOpenFamilyDialog={() => setFamilyDialogOpen(true)}
+            />
 
             <div className="grid gap-6 lg:grid-cols-12">
               <div className="space-y-5 lg:col-span-8">
@@ -127,6 +161,7 @@ export default function App() {
                   <ImpactInsights
                     impact={familyState.impact}
                     weeklyCompletions={familyState.weeklyCompletions}
+                    onNavigateTab={(tab) => setActiveTab(tab)}
                   />
                 )}
               </div>
@@ -139,6 +174,8 @@ export default function App() {
                   mode={assistantMode}
                   loading={assistantLoading}
                   onAsk={askAssistant}
+                  onClear={clearAssistant}
+                  onSelectActionHint={handleActionHintClick}
                 />
               </div>
             </div>
