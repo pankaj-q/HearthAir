@@ -11,6 +11,16 @@ export default defineConfig({
       "@shared": path.resolve(__dirname, "./shared"),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "react-vendor": ["react", "react-dom"],
+          icons: ["lucide-react"],
+        },
+      },
+    },
+  },
   server: {
     host: true,
     port: 5173,
