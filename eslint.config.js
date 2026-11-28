@@ -34,6 +34,13 @@ export default tseslint.config(
   },
   {
     rules: {
+      eqeqeq: ["error", "always"],
+      "no-console": ["warn", { allow: ["warn", "error", "info"] }],
+      "@typescript-eslint/no-explicit-any": "error",
+      "@typescript-eslint/consistent-type-imports": [
+        "error",
+        { prefer: "type-imports", fixStyle: "inline-type-imports" },
+      ],
       "@typescript-eslint/no-unused-vars": [
         "error",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },

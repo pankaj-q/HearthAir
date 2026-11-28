@@ -4,6 +4,7 @@ import { INDOOR_HACKS, filterIndoorHacks } from "@shared/indoorHacks";
 import type { HackCostTier, HackRoomFocus } from "@shared/types";
 import { TagPill } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
+import { FilterPillGroup } from "@/components/ui/FilterPillGroup";
 
 interface IndoorHacksLabProps {
   activeHackIds: string[];
@@ -52,49 +53,25 @@ export function IndoorHacksLab({ activeHackIds, busy, onToggleHack }: IndoorHack
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by budget">
-            {COST_FILTERS.map((f) => {
-              const active = costFilter === f.id;
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setCostFilter(f.id)}
-                  className={`h-8 rounded-lg px-2.5 text-xs font-medium transition-colors ${
-                    active
-                      ? "bg-[var(--accent-pine)] text-white"
-                      : "border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
-                  }`}
-                >
-                  {f.label}
-                </button>
-              );
-            })}
-          </div>
+          <FilterPillGroup
+            label="Filter by budget"
+            options={COST_FILTERS}
+            value={costFilter}
+            onChange={setCostFilter}
+          />
 
-          <span className="hidden h-4 w-px bg-[var(--border-hairline)] sm:inline-block" aria-hidden="true" />
+          <span
+            className="hidden h-4 w-px bg-[var(--border-hairline)] sm:inline-block"
+            aria-hidden="true"
+          />
 
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by room">
-            {ROOM_FILTERS.map((r) => {
-              const active = roomFilter === r.id;
-              return (
-                <button
-                  key={r.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setRoomFilter(r.id)}
-                  className={`h-8 rounded-lg px-2.5 text-xs font-medium transition-colors ${
-                    active
-                      ? "bg-[var(--ink-primary)] text-white"
-                      : "border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
-                  }`}
-                >
-                  {r.label}
-                </button>
-              );
-            })}
-          </div>
+          <FilterPillGroup
+            label="Filter by room"
+            options={ROOM_FILTERS}
+            value={roomFilter}
+            onChange={setRoomFilter}
+            variant="ink"
+          />
         </div>
       </div>
 

@@ -2,17 +2,24 @@ import crypto from "node:crypto";
 import { Hono } from "hono";
 import type { AirQualityService } from "../services/airQualityApi.js";
 
+function parseCoord(raw: string | undefined, min: number, max: number): number | null | undefined {
+  if (raw === undefined) return undefined;
+  const val = Number(raw);
+  return Number.isFinite(val) && val >= min && val <= max ? val : null;
+}
+
 export function createAirQualityRoutes(airService: AirQualityService): Hono {
   const router = new Hono();
 
   router.get("/", async (c) => {
     const city = c.req.query("city");
-    const latRaw = c.req.query("lat");
-    const lonRaw = c.req.query("lon");
     const name = c.req.query("name");
+    const lat = parseCoord(c.req.query("lat"), -90, 90);
+    const lon = parseCoord(c.req.query("lon"), -180, 180);
 
-    const lat = latRaw !== undefined ? Number(latRaw) : undefined;
-    const lon = lonRaw !== undefined ? Number(lonRaw) : undefined;
+    if (lat === null || lon === null) {
+      return c.json({ error: "Invalid lat/lon coordinates" }, 400);
+    }
 
     const result = await airService.getAirQuality({ city, lat, lon, name });
     const etag = `"${crypto

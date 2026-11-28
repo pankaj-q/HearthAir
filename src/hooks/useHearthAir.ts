@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   AirSnapshot,
   AssistantHistoryItem,
@@ -23,7 +23,11 @@ export interface UseHearthAirState {
   statusMessage: string | null;
 }
 
+/**
+ * Coordinates household state, live air-quality snapshots, and advisor interactions.
+ */
 export function useHearthAir() {
+  const optimisticIdRef = useRef(-1);
   const [state, setState] = useState<UseHearthAirState>({
     air: null,
     familyState: null,
@@ -54,6 +58,27 @@ export function useHearthAir() {
       // Keep previous health state if transient error
     }
   }, []);
+
+  const runAction = useCallback(
+    async <T,>(
+      task: () => Promise<T>,
+      onSuccess: (result: T, prev: UseHearthAirState) => UseHearthAirState,
+      fallbackError: string
+    ) => {
+      setState((prev) => ({ ...prev, busyAction: true, error: null }));
+      try {
+        const result = await task();
+        setState((prev) => onSuccess(result, { ...prev, busyAction: false }));
+      } catch (err) {
+        setState((prev) => ({
+          ...prev,
+          busyAction: false,
+          error: err instanceof Error ? err.message : fallbackError,
+        }));
+      }
+    },
+    []
+  );
 
   const loadAll = useCallback(async () => {
     setState((prev) => ({ ...prev, loading: true, error: null }));
@@ -93,99 +118,81 @@ export function useHearthAir() {
 
   const selectCity = useCallback(
     async (city: CityPreset) => {
-      setState((prev) => ({ ...prev, busyAction: true, error: null }));
-      try {
-        const [familyState, air] = await Promise.all([
-          hearthApi.updateProfile({
-            citySlug: city.slug,
-            cityName: city.name,
-            latitude: city.latitude,
-            longitude: city.longitude,
-          }),
-          hearthApi.getAirQuality({
-            city: city.name,
-            lat: city.latitude,
-            lon: city.longitude,
-            name: city.name,
-          }),
-        ]);
-        setState((prev) => ({
+      await runAction(
+        () =>
+          Promise.all([
+            hearthApi.updateProfile({
+              citySlug: city.slug,
+              cityName: city.name,
+              latitude: city.latitude,
+              longitude: city.longitude,
+            }),
+            hearthApi.getAirQuality({
+              city: city.name,
+              lat: city.latitude,
+              lon: city.longitude,
+              name: city.name,
+            }),
+          ]),
+        ([familyState, air], prev) => ({
           ...prev,
           familyState,
           air,
-          busyAction: false,
           statusMessage: `Switched briefing to ${city.name}.`,
-        }));
-        void refreshHealth();
-      } catch (err) {
-        setState((prev) => ({
-          ...prev,
-          busyAction: false,
-          error: err instanceof Error ? err.message : "Could not switch city.",
-        }));
-      }
+        }),
+        "Could not switch city."
+      );
+      void refreshHealth();
     },
-    [refreshHealth]
+    [refreshHealth, runAction]
   );
 
   const saveProfile = useCallback(
     async (patch: Partial<FamilyProfile>) => {
-      setState((prev) => ({ ...prev, busyAction: true, error: null }));
-      try {
-        const familyState = await hearthApi.updateProfile(patch);
-        setState((prev) => ({
+      await runAction(
+        () => hearthApi.updateProfile(patch),
+        (familyState, prev) => ({
           ...prev,
           familyState,
-          busyAction: false,
           statusMessage: "Household setup saved and routines re-ranked.",
-        }));
-        void refreshHealth();
-      } catch (err) {
-        setState((prev) => ({
-          ...prev,
-          busyAction: false,
-          error: err instanceof Error ? err.message : "Could not save profile.",
-        }));
-      }
+        }),
+        "Could not save profile."
+      );
+      void refreshHealth();
     },
-    [refreshHealth]
+    [refreshHealth, runAction]
   );
 
-  const toggleRoutine = useCallback(async (routineId: string) => {
-    setState((prev) => ({ ...prev, busyAction: true, error: null }));
-    try {
-      const familyState = await hearthApi.toggleRoutine(routineId);
-      setState((prev) => ({ ...prev, familyState, busyAction: false }));
-    } catch (err) {
-      setState((prev) => ({
-        ...prev,
-        busyAction: false,
-        error: err instanceof Error ? err.message : "Could not update routine.",
-      }));
-    }
-  }, []);
+  const toggleRoutine = useCallback(
+    (routineId: string) =>
+      runAction(
+        () => hearthApi.toggleRoutine(routineId),
+        (familyState, prev) => ({ ...prev, familyState }),
+        "Could not update routine."
+      ),
+    [runAction]
+  );
 
-  const toggleHack = useCallback(async (hackId: string) => {
-    setState((prev) => ({ ...prev, busyAction: true, error: null }));
-    try {
-      const familyState = await hearthApi.toggleHack(hackId);
-      setState((prev) => ({ ...prev, familyState, busyAction: false }));
-    } catch (err) {
-      setState((prev) => ({
-        ...prev,
-        busyAction: false,
-        error: err instanceof Error ? err.message : "Could not update indoor hack.",
-      }));
-    }
-  }, []);
+  const toggleHack = useCallback(
+    (hackId: string) =>
+      runAction(
+        () => hearthApi.toggleHack(hackId),
+        (familyState, prev) => ({ ...prev, familyState }),
+        "Could not update indoor hack."
+      ),
+    [runAction]
+  );
 
   const askAssistant = useCallback(
     async (question: string) => {
       const trimmed = question.trim();
       if (!trimmed) return;
 
+      const tempId = optimisticIdRef.current;
+      optimisticIdRef.current -= 1;
+
       const optimisticUser: AssistantHistoryItem = {
-        id: Date.now(),
+        id: tempId,
         role: "user",
         content: trimmed,
         aqiContext: state.air?.usAqi ?? null,

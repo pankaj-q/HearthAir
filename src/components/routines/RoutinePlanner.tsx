@@ -3,6 +3,7 @@ import { Check, Circle, Sparkles } from "lucide-react";
 import type { RoutineTimeOfDay, TailoredRoutine } from "@shared/types";
 import { TagPill } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
+import { FilterPillGroup } from "@/components/ui/FilterPillGroup";
 
 interface RoutinePlannerProps {
   routines: TailoredRoutine[];
@@ -28,10 +29,7 @@ export function RoutinePlanner({ routines, busy, onToggleRoutine }: RoutinePlann
     [routines, timeFilter]
   );
 
-  const completedCount = useMemo(
-    () => routines.filter((r) => r.completed).length,
-    [routines]
-  );
+  const completedCount = routines.filter((r) => r.completed).length;
   const pct = routines.length > 0 ? Math.round((completedCount / routines.length) * 100) : 0;
 
   return (
@@ -50,7 +48,7 @@ export function RoutinePlanner({ routines, busy, onToggleRoutine }: RoutinePlann
               aria-valuemin={0}
               aria-valuemax={Math.max(1, routines.length)}
               aria-valuenow={completedCount}
-              aria-valuetext={`${completedCount} of ${routines.length} routines completed (${pct}%)`}
+              aria-valuetext={`${completedCount} of ${routines.length} routines completed`}
               value={completedCount}
               max={Math.max(1, routines.length)}
               className="h-2 w-28 overflow-hidden rounded-full accent-[var(--accent-pine)]"
@@ -58,26 +56,12 @@ export function RoutinePlanner({ routines, busy, onToggleRoutine }: RoutinePlann
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by time of day">
-          {TIME_FILTERS.map((filter) => {
-            const active = timeFilter === filter.id;
-            return (
-              <button
-                key={filter.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setTimeFilter(filter.id)}
-                className={`h-8 rounded-lg px-3 text-xs font-medium transition-colors ${
-                  active
-                    ? "bg-[var(--accent-pine)] text-white"
-                    : "border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
-                }`}
-              >
-                {filter.label}
-              </button>
-            );
-          })}
-        </div>
+        <FilterPillGroup
+          label="Filter by time of day"
+          options={TIME_FILTERS}
+          value={timeFilter}
+          onChange={setTimeFilter}
+        />
       </div>
 
       <ul className="space-y-3">
@@ -85,7 +69,9 @@ export function RoutinePlanner({ routines, busy, onToggleRoutine }: RoutinePlann
           <li key={routine.id}>
             <Card
               className={`p-4 transition-colors ${
-                routine.completed ? "border-[var(--accent-pine)]/40 bg-[var(--accent-pine-tint)]/35" : ""
+                routine.completed
+                  ? "border-[var(--accent-pine)]/40 bg-[var(--accent-pine-tint)]/35"
+                  : ""
               }`}
             >
               <div className="flex items-start gap-3.5">

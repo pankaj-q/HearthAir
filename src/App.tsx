@@ -1,6 +1,7 @@
 import { Suspense, lazy, useState, type KeyboardEvent } from "react";
 import { AlertCircle, BarChart3, CheckCircle2, CheckSquare, Sparkles } from "lucide-react";
 import { SmogAssistant } from "@/components/assistant/SmogAssistant";
+import { Footer } from "@/components/layout/Footer";
 import { TopBar } from "@/components/layout/TopBar";
 import { SmogBriefing } from "@/components/overview/SmogBriefing";
 import { RoutinePlanner } from "@/components/routines/RoutinePlanner";
@@ -180,7 +181,7 @@ export default function App() {
                         type="button"
                         role="tab"
                         aria-selected={isActive}
-                        aria-controls={`panel-${tab.id}`}
+                        aria-controls={isActive ? `panel-${tab.id}` : undefined}
                         tabIndex={isActive ? 0 : -1}
                         onKeyDown={(e) => handleTabKeyDown(e, idx)}
                         onClick={() => setActiveTab(tab.id)}
@@ -261,25 +262,7 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-[var(--ink-muted)] sm:px-6">
-          <span>
-            HearthAir · Practical air-quality guidance only — follow your clinician&apos;s advice
-            for respiratory conditions.
-          </span>
-          <span>
-            Air quality data by{" "}
-            <a
-              href="https://open-meteo.com/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline decoration-[var(--border-strong)] underline-offset-2 hover:text-[var(--ink-primary)]"
-            >
-              Open-Meteo
-            </a>
-          </span>
-        </div>
-      </footer>
+      <Footer />
 
       {familyState && familyDialogOpen && (
         <Suspense fallback={null}>

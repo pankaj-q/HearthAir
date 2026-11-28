@@ -23,6 +23,13 @@ export interface AirQualityResult {
   coalesced: boolean;
 }
 
+interface TargetLocation {
+  slug: string;
+  name: string;
+  lat: number;
+  lon: number;
+}
+
 interface OpenMeteoAirResponse {
   current?: {
     pm2_5?: number;
@@ -46,6 +53,64 @@ interface OpenMeteoGeocodeResponse {
   }>;
 }
 
+function isValidCoordinates(lat?: number, lon?: number): lat is number {
+  return (
+    typeof lat === "number" &&
+    typeof lon === "number" &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lon) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lon >= -180 &&
+    lon <= 180
+  );
+}
+
+/**
+ * Normalizes an Open-Meteo air-quality payload into the shared AirSnapshot contract.
+ */
+export function mapOpenMeteoResponse(
+  target: TargetLocation,
+  data: OpenMeteoAirResponse
+): AirSnapshot {
+  const pm25 = Number(data.current?.pm2_5 ?? 35);
+  const pm10 = Number(data.current?.pm10 ?? Math.round(pm25 * 1.4));
+  const usAqi = Math.round(Number(data.current?.us_aqi ?? 95));
+  const no2 = Math.round(Number(data.current?.nitrogen_dioxide ?? 28));
+
+  const times = data.hourly?.time ?? [];
+  const hourlyPm = data.hourly?.pm2_5 ?? [];
+  const hourlyAqi = data.hourly?.us_aqi ?? [];
+
+  const hourly: HourlyAirPoint[] = times.slice(0, 24).map((iso, idx) => {
+    const parsedHour = Number(iso.slice(11, 13));
+    const hour24 = Number.isFinite(parsedHour) ? parsedHour : idx;
+    return {
+      hour24,
+      hourLabel: `${String(hour24).padStart(2, "0")}:00`,
+      pm25: Math.round(Number(hourlyPm[idx] ?? pm25) * 10) / 10,
+      usAqi: Math.round(Number(hourlyAqi[idx] ?? usAqi)),
+    };
+  });
+
+  return {
+    citySlug: target.slug,
+    cityName: target.name,
+    pm25: Math.round(pm25 * 10) / 10,
+    pm10: Math.round(pm10 * 10) / 10,
+    usAqi,
+    no2,
+    severity: classifyAqiSeverity(pm25, usAqi),
+    source: "open-meteo",
+    fetchedAt: new Date().toISOString(),
+    hourly,
+  };
+}
+
+/**
+ * Fetches live city air quality via Open-Meteo with SWR caching,
+ * singleflight coalescing, circuit breaking, and SQLite/preset fallbacks.
+ */
 export class AirQualityService {
   constructor(
     private readonly cache: SwrCacheService,
@@ -66,11 +131,9 @@ export class AirQualityService {
       { ttlMs: this.ttlMs, staleMs: this.staleMs }
     );
 
+    const isCached = loaded.status === "HIT" || loaded.status === "STALE";
     return {
-      snapshot: {
-        ...loaded.value,
-        source: loaded.status === "HIT" || loaded.status === "STALE" ? "cache" : loaded.value.source,
-      },
+      snapshot: { ...loaded.value, source: isCached ? "cache" : loaded.value.source },
       cacheStatus: loaded.status,
       coalesced: loaded.coalesced,
     };
@@ -91,24 +154,23 @@ export class AirQualityService {
       )}&count=5&language=en&format=json`;
       const res = await fetch(geoUrl, { signal: AbortSignal.timeout(3000) });
       if (!res.ok) return localMatches;
-      const data = (await res.json()) as OpenMeteoGeocodeResponse;
-      const remote: CityPreset[] = (data.results ?? []).map((item) => ({
-        slug: slugifyCity(item.name),
-        name: item.name,
-        country: item.country ?? "",
-        latitude: item.latitude,
-        longitude: item.longitude,
-        baselinePm25: 35,
-        baselineUsAqi: 100,
-        no2: 30,
-      }));
 
+      const data = (await res.json()) as OpenMeteoGeocodeResponse;
       const seen = new Set(localMatches.map((c) => c.slug));
-      for (const city of remote) {
-        if (!seen.has(city.slug)) {
-          localMatches.push(city);
-          seen.add(city.slug);
-        }
+      for (const item of data.results ?? []) {
+        const slug = slugifyCity(item.name);
+        if (!slug || seen.has(slug)) continue;
+        seen.add(slug);
+        localMatches.push({
+          slug,
+          name: item.name,
+          country: item.country ?? "",
+          latitude: item.latitude,
+          longitude: item.longitude,
+          baselinePm25: 35,
+          baselineUsAqi: 100,
+          no2: 30,
+        });
       }
       return localMatches.slice(0, 8);
     } catch {
@@ -116,19 +178,8 @@ export class AirQualityService {
     }
   }
 
-  private async resolveCoordinates(
-    params: AirQualityLookupParams
-  ): Promise<{ slug: string; name: string; lat: number; lon: number }> {
-    if (
-      typeof params.lat === "number" &&
-      typeof params.lon === "number" &&
-      Number.isFinite(params.lat) &&
-      Number.isFinite(params.lon) &&
-      params.lat >= -90 &&
-      params.lat <= 90 &&
-      params.lon >= -180 &&
-      params.lon <= 180
-    ) {
+  private async resolveCoordinates(params: AirQualityLookupParams): Promise<TargetLocation> {
+    if (isValidCoordinates(params.lat, params.lon) && params.lon !== undefined) {
       const name = params.name?.trim() || "Selected Location";
       return {
         slug: slugifyCity(name) || `${params.lat.toFixed(2)}-${params.lon.toFixed(2)}`,
@@ -149,19 +200,14 @@ export class AirQualityService {
       };
     }
 
-    // Attempt geocoding for custom cities, falling back cleanly
-    try {
-      const matches = await this.searchCities(cityQuery);
-      if (matches.length > 0) {
-        return {
-          slug: matches[0].slug,
-          name: matches[0].name,
-          lat: matches[0].latitude,
-          lon: matches[0].longitude,
-        };
-      }
-    } catch {
-      // Ignore geocoding error and fall back
+    const matches = await this.searchCities(cityQuery).catch(() => []);
+    if (matches.length > 0) {
+      return {
+        slug: matches[0].slug,
+        name: matches[0].name,
+        lat: matches[0].latitude,
+        lon: matches[0].longitude,
+      };
     }
 
     const fallback = CITY_PRESETS[0];
@@ -173,12 +219,7 @@ export class AirQualityService {
     };
   }
 
-  private async fetchWithFallback(target: {
-    slug: string;
-    name: string;
-    lat: number;
-    lon: number;
-  }): Promise<AirSnapshot> {
+  private async fetchWithFallback(target: TargetLocation): Promise<AirSnapshot> {
     try {
       const snapshot = await this.breaker.execute(async () => {
         const url =
@@ -191,49 +232,16 @@ export class AirQualityService {
         if (!res.ok) {
           throw new Error(`Open-Meteo HTTP ${res.status}`);
         }
-
         const data = (await res.json()) as OpenMeteoAirResponse;
-        const pm25 = Number(data.current?.pm2_5 ?? 35);
-        const pm10 = Number(data.current?.pm10 ?? Math.round(pm25 * 1.4));
-        const usAqi = Math.round(Number(data.current?.us_aqi ?? 95));
-        const no2 = Math.round(Number(data.current?.nitrogen_dioxide ?? 28));
-
-        const times = data.hourly?.time ?? [];
-        const hourlyPm = data.hourly?.pm2_5 ?? [];
-        const hourlyAqi = data.hourly?.us_aqi ?? [];
-
-        const hourly: HourlyAirPoint[] = times.slice(0, 24).map((iso, idx) => {
-          const hour24 = Number(iso.slice(11, 13)) || idx;
-          return {
-            hour24,
-            hourLabel: `${String(hour24).padStart(2, "0")}:00`,
-            pm25: Math.round(Number(hourlyPm[idx] ?? pm25) * 10) / 10,
-            usAqi: Math.round(Number(hourlyAqi[idx] ?? usAqi)),
-          };
-        });
-
-        return {
-          citySlug: target.slug,
-          cityName: target.name,
-          pm25: Math.round(pm25 * 10) / 10,
-          pm10: Math.round(pm10 * 10) / 10,
-          usAqi,
-          no2,
-          severity: classifyAqiSeverity(pm25, usAqi),
-          source: "open-meteo" as const,
-          fetchedAt: new Date().toISOString(),
-          hourly,
-        };
+        return mapOpenMeteoResponse(target, data);
       });
 
       this.snapshotRepo.save(snapshot);
       return snapshot;
     } catch {
-      // Fallback 1: Last persisted SQLite snapshot for this city
       const saved = this.snapshotRepo.getLatestByCity(target.slug);
       if (saved) return saved;
 
-      // Fallback 2: Curated winter smog preset
       const preset = findCityPreset(target.slug) ?? CITY_PRESETS[0];
       return buildPresetSnapshot({ ...preset, name: target.name, slug: target.slug });
     }

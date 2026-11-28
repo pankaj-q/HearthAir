@@ -14,14 +14,14 @@ const server = serve(
     hostname: "0.0.0.0",
   },
   (info) => {
-    console.log(
+    console.info(
       `[HearthAir API] listening on http://0.0.0.0:${info.port} (sqlite=${dbClient.journalMode})`
     );
   }
 );
 
 function shutdown(signal: string): void {
-  console.log(`[HearthAir API] received ${signal}, shutting down cleanly...`);
+  console.info(`[HearthAir API] received ${signal}, shutting down cleanly...`);
   server.close(() => {
     dbClient.close();
     process.exit(0);

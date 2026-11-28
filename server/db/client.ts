@@ -1,11 +1,12 @@
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import type * as NodeSqlite from "node:sqlite";
 import type { DatabaseSync as DatabaseSyncType } from "node:sqlite";
 
 // Load node:sqlite via createRequire so Vitest's Vite 5 SSR resolver does not strip the node: prefix.
 const require = createRequire(import.meta.url);
-const { DatabaseSync } = require("node:sqlite") as typeof import("node:sqlite");
+const { DatabaseSync } = require("node:sqlite") as typeof NodeSqlite;
 
 export interface DatabaseClient {
   db: DatabaseSyncType;
