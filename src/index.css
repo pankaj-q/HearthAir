@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+
+  /* Nordic Clean-Air Editorial Palette */
+  --bg-canvas: #f7f6f2;
+  --bg-surface: #ffffff;
+  --bg-subtle: #efede7;
+
+  --ink-primary: #1b2320;
+  --ink-secondary: #4e5954;
+  --ink-muted: #66716c;
+
+  --border-hairline: #dcdad3;
+  --border-strong: #b8b5ab;
+
+  /* Single Signature Botanical Pine Accent */
+  --accent-pine: #245444;
+  --accent-pine-hover: #1c4235;
+  --accent-pine-tint: #e8f0ec;
+
+  /* Functional AQI Status Tokens (used with icons & labels, never color alone) */
+  --status-good: #245444;
+  --status-moderate: #8f651d;
+  --status-unhealthy: #a9432a;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    font-family:
+      "Plus Jakarta Sans",
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      Roboto,
+      sans-serif;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-pine);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (forced-colors: active) {
+  :root {
+    --bg-canvas: Canvas;
+    --bg-surface: Canvas;
+    --ink-primary: CanvasText;
+    --ink-secondary: CanvasText;
+    --border-hairline: CanvasText;
+    --accent-pine: Highlight;
+  }
+}
