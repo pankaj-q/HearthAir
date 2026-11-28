@@ -17,7 +17,11 @@ import {
 } from "./db/repositories.js";
 import { MemoryLruCache, SwrCacheService } from "./infra/cache.js";
 import { CircuitBreaker } from "./infra/circuitBreaker.js";
-import { MemoryRateLimitStore, createRateLimiter } from "./infra/rateLimiter.js";
+import {
+  MemoryRateLimitStore,
+  createRateLimiter,
+  type RateLimitStore,
+} from "./infra/rateLimiter.js";
 import { createAirQualityRoutes } from "./routes/airQuality.js";
 import { createAssistantRoutes } from "./routes/assistant.js";
 import { createFamilyRoutes } from "./routes/family.js";
@@ -25,27 +29,59 @@ import { createHealthRoutes } from "./routes/health.js";
 import { AirQualityService } from "./services/airQualityApi.js";
 import { AssistantService } from "./services/geminiClient.js";
 
+const MAX_API_BODY_BYTES = 16 * 1024;
+
 export interface AppDependencies {
   dbClient: DatabaseClient;
   config?: AppConfig;
 }
 
+function registerRateLimiters(app: Hono, store: RateLimitStore, config: AppConfig): void {
+  const routes: Array<{
+    method: "use" | "post";
+    path: string;
+    maxRequests: number;
+    keyPrefix: string;
+  }> = [
+    { method: "use", path: "/api/v1/air-quality/*", maxRequests: config.rateLimitMaxReads, keyPrefix: "read-aqi" },
+    { method: "use", path: "/api/v1/family/*", maxRequests: config.rateLimitMaxReads, keyPrefix: "family" },
+    { method: "post", path: "/api/v1/assistant", maxRequests: config.rateLimitMaxAssistant, keyPrefix: "assistant-post" },
+    { method: "use", path: "/api/v1/assistant/history", maxRequests: config.rateLimitMaxReads, keyPrefix: "assistant-history" },
+  ];
+
+  for (const rule of routes) {
+    const limiter = createRateLimiter({
+      store,
+      windowMs: config.rateLimitWindowMs,
+      maxRequests: rule.maxRequests,
+      keyPrefix: rule.keyPrefix,
+      trustProxy: config.trustProxy,
+    });
+    if (rule.method === "post") {
+      app.post(rule.path, limiter);
+    } else {
+      app.use(rule.path, limiter);
+    }
+  }
+}
+
+/**
+ * Builds the stateless Hono API application with caching, rate limiting,
+ * circuit breakers, security headers, and optional production SPA serving.
+ */
 export function createApp({ dbClient, config = loadConfig() }: AppDependencies): Hono {
   const app = new Hono();
 
-  // Shared infrastructure instances
   const cacheService = new SwrCacheService(new MemoryLruCache(250));
   const rateLimitStore = new MemoryRateLimitStore();
   const openMeteoBreaker = new CircuitBreaker({ name: "open-meteo", failureThreshold: 3 });
   const geminiBreaker = new CircuitBreaker({ name: "gemini-api", failureThreshold: 2 });
 
-  // Repositories
   const householdRepo = new SqliteHouseholdRepository(dbClient.db);
   const snapshotRepo = new SqliteAirSnapshotRepository(dbClient.db);
   const plannerRepo = new SqlitePlannerRepository(dbClient.db);
   const assistantRepo = new SqliteAssistantRepository(dbClient.db);
 
-  // Domain Services
   const airService = new AirQualityService(
     cacheService,
     openMeteoBreaker,
@@ -55,7 +91,6 @@ export function createApp({ dbClient, config = loadConfig() }: AppDependencies):
   );
   const assistantService = new AssistantService(config.geminiApiKey, geminiBreaker);
 
-  // Baseline HTTP security headers + strict CSP + response compression
   app.use(
     "*",
     secureHeaders({
@@ -92,63 +127,21 @@ export function createApp({ dbClient, config = loadConfig() }: AppDependencies):
     })
   );
 
-  // Reject oversized JSON payloads on mutating API routes
   app.use(
     "/api/*",
     bodyLimit({
-      maxSize: 16 * 1024,
+      maxSize: MAX_API_BODY_BYTES,
       onError: (c) => c.json({ error: "Payload too large (max 16 KB)" }, 413),
     })
   );
 
-  // Attach request tracing ID for observability across load-balanced instances
   app.use("/api/*", async (c, next) => {
     const requestId = c.req.header("x-request-id") ?? crypto.randomUUID();
     c.header("X-Request-Id", requestId);
     await next();
   });
 
-  // Tiered rate limiting: higher budget for cached reads, tighter budget for AI/assistant
-  app.use(
-    "/api/v1/air-quality/*",
-    createRateLimiter({
-      store: rateLimitStore,
-      windowMs: config.rateLimitWindowMs,
-      maxRequests: config.rateLimitMaxReads,
-      keyPrefix: "read-aqi",
-      trustProxy: config.trustProxy,
-    })
-  );
-  app.use(
-    "/api/v1/family/*",
-    createRateLimiter({
-      store: rateLimitStore,
-      windowMs: config.rateLimitWindowMs,
-      maxRequests: config.rateLimitMaxReads,
-      keyPrefix: "family",
-      trustProxy: config.trustProxy,
-    })
-  );
-  app.post(
-    "/api/v1/assistant",
-    createRateLimiter({
-      store: rateLimitStore,
-      windowMs: config.rateLimitWindowMs,
-      maxRequests: config.rateLimitMaxAssistant,
-      keyPrefix: "assistant-post",
-      trustProxy: config.trustProxy,
-    })
-  );
-  app.use(
-    "/api/v1/assistant/history",
-    createRateLimiter({
-      store: rateLimitStore,
-      windowMs: config.rateLimitWindowMs,
-      maxRequests: config.rateLimitMaxReads,
-      keyPrefix: "assistant-history",
-      trustProxy: config.trustProxy,
-    })
-  );
+  registerRateLimiters(app, rateLimitStore, config);
 
   app.route(
     "/api/v1/health",
@@ -165,20 +158,16 @@ export function createApp({ dbClient, config = loadConfig() }: AppDependencies):
     createAssistantRoutes(householdRepo, plannerRepo, assistantRepo, airService, assistantService)
   );
 
-  // Explicit JSON 404 for unknown /api/* routes even when production SPA serving is enabled
   app.all("/api/*", (c) => {
     return c.json({ error: "Not Found", path: c.req.path }, 404);
   });
 
-  // In production, serve built Vite SPA assets from ./dist on the same stateless server
   if (config.nodeEnv === "production" && fs.existsSync(path.resolve(process.cwd(), "dist"))) {
     app.use("/*", serveStatic({ root: "./dist" }));
     app.get("/*", serveStatic({ path: "./dist/index.html" }));
   }
 
-  app.notFound((c) => {
-    return c.json({ error: "Not Found", path: c.req.path }, 404);
-  });
+  app.notFound((c) => c.json({ error: "Not Found", path: c.req.path }, 404));
 
   app.onError((err, c) => {
     console.error("[HearthAir API Error]", err);

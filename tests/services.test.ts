@@ -76,4 +76,24 @@ describe("Backend Services", () => {
     expect(reply.answer).toContain("Delhi");
     expect(reply.actionHints.length).toBeGreaterThan(0);
   });
+
+  it("uses preset fallback when both Open-Meteo and SQLite cache miss", async () => {
+    const dbClient = createDatabase(":memory:");
+    const repo = new SqliteAirSnapshotRepository(dbClient.db);
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
+
+    const service = new AirQualityService(
+      new SwrCacheService(new MemoryLruCache(10)),
+      new CircuitBreaker({ name: "open-meteo-preset", failureThreshold: 2 }),
+      repo,
+      60_000,
+      120_000
+    );
+
+    const res = await service.getAirQuality({ lat: 45.4642, lon: 9.19, name: "Custom Milan" });
+    expect(res.snapshot.source).toBe("preset");
+    expect(res.snapshot.cityName).toBe("Custom Milan");
+
+    dbClient.close();
+  });
 });

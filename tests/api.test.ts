@@ -159,6 +159,27 @@ describe("HearthAir REST API Integration", () => {
     });
     expect(notModifiedRes.status).toBe(304);
 
+    const badQueryCoordRes = await app.request("/api/v1/air-quality?lat=not-a-number&lon=10");
+    expect(badQueryCoordRes.status).toBe(400);
+
+    const citiesRes = await app.request("/api/v1/air-quality/cities?q=milan");
+    expect(citiesRes.status).toBe(200);
+    const citiesBody = (await citiesRes.json()) as { cities: Array<{ slug: string }> };
+    expect(citiesBody.cities.some((c) => c.slug === "milan")).toBe(true);
+
+    const unknownHackRes = await app.request("/api/v1/family/hacks/nonexistent/toggle", {
+      method: "POST",
+      headers: { "X-Household-Id": "hh-sec" },
+    });
+    expect(unknownHackRes.status).toBe(404);
+
+    const shortQuestionRes = await app.request("/api/v1/assistant", {
+      method: "POST",
+      headers: { "X-Household-Id": "hh-sec", "Content-Type": "application/json" },
+      body: JSON.stringify({ question: "a" }),
+    });
+    expect(shortQuestionRes.status).toBe(400);
+
     const prodApp = createApp({
       dbClient,
       config: { ...config, nodeEnv: "production" },

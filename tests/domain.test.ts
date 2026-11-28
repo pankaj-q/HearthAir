@@ -4,6 +4,8 @@ import {
   buildPresetSnapshot,
   classifyAqiSeverity,
   computeVentilationWindow,
+  findCityPreset,
+  slugifyCity,
 } from "../shared/aqi.js";
 import { generateDeterministicAssistantReply } from "../shared/assistantEngine.js";
 import { INDOOR_HACKS, filterIndoorHacks } from "../shared/indoorHacks.js";
@@ -105,5 +107,29 @@ describe("Winter Smog Domain Engine", () => {
 
     expect(impact.estimatedIndoorReductionPct).toBeLessThanOrEqual(78);
     expect(impact.estimatedIndoorPm25).toBeGreaterThanOrEqual(3);
+  });
+
+  it("handles severe smog ventilation windows, empty curves, and city slug helpers", () => {
+    const delhi = buildPresetSnapshot(CITY_PRESETS[0]);
+    const delhiVent = computeVentilationWindow(delhi.hourly);
+    expect(delhiVent.shouldKeepClosedAllDay).toBe(true);
+
+    const emptyVent = computeVentilationWindow([]);
+    expect(emptyVent.bestWindowLabel).toBe("13:00–15:00");
+
+    expect(slugifyCity("  Salt Lake City! ")).toBe("salt-lake-city");
+    expect(findCityPreset("Salt Lake City")?.slug).toBe("salt-lake-city");
+    expect(findCityPreset("Unknown Town")).toBeUndefined();
+  });
+
+  it("returns 0% exposure reduction when no protections or routines are active", () => {
+    const profile = createDefaultHousehold("hh-zero");
+    const air = buildPresetSnapshot(CITY_PRESETS[5]); // London
+    const impact = calculateImpactSummary(profile, air, [], [], 0);
+
+    expect(impact.estimatedIndoorReductionPct).toBe(0);
+    expect(impact.weeklyCo2AvoidedKg).toBe(0);
+    expect(impact.readinessScore).toBe(0);
+    expect(impact.breakdown).toEqual([]);
   });
 });
