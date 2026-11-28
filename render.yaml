@@ -1,0 +1,28 @@
+# Render Blueprint for HearthAir (Docker + Persistent SQLite WAL Disk)
+# Note: Render persistent disks require a paid instance plan (e.g. starter) and single-instance deployment.
+
+services:
+  - type: web
+    name: hearthair
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    numInstances: 1
+    healthCheckPath: /api/v1/health/ready
+    disk:
+      name: hearthair-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "8787"
+      - key: DATABASE_PATH
+        value: /data/hearthair.db
+      - key: TRUST_PROXY
+        value: "true"
+      - key: ALLOWED_ORIGIN
+        sync: false # Set to your Render URL (e.g. https://hearthair.onrender.com) after creation
+      - key: GEMINI_API_KEY
+        sync: false # Optional: enables Gemini 4 Hydrogen in Family Smog Advisor
