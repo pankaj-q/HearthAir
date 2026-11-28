@@ -20,6 +20,9 @@
   --accent-pine-hover: #1c4235;
   --accent-pine-tint: #e8f0ec;
 
+  /* Mineral Air Blue for Key Quantitative Figures */
+  --ink-figure-blue: #1d4e89;
+
   /* Functional AQI Status Tokens (used with icons & labels, never color alone) */
   --status-good: #245444;
   --status-moderate: #8f651d;
@@ -60,5 +63,6 @@
     --ink-secondary: CanvasText;
     --border-hairline: CanvasText;
     --accent-pine: Highlight;
+    --ink-figure-blue: Highlight;
   }
 }

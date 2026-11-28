@@ -36,12 +36,12 @@ export function ImpactInsights({
             <span>Indoor Exposure Drop</span>
             <ArrowDownRight className="h-4 w-4 text-[var(--accent-pine)]" aria-hidden="true" />
           </div>
-          <p className="tabular-nums mt-1.5 text-2xl font-semibold text-[var(--ink-primary)]">
+          <p className="tabular-nums mt-1.5 text-2xl font-semibold text-[var(--ink-figure-blue)]">
             -{impact.estimatedIndoorReductionPct}%
           </p>
           <p className="mt-1 text-xs text-[var(--ink-secondary)]">
             Est. indoor PM2.5:{" "}
-            <strong className="tabular-nums text-[var(--ink-primary)]">
+            <strong className="tabular-nums text-[var(--ink-figure-blue)]">
               {impact.estimatedIndoorPm25} µg/m³
             </strong>
           </p>
@@ -52,12 +52,14 @@ export function ImpactInsights({
             <span>Weekly Emissions Avoided</span>
             <Leaf className="h-4 w-4 text-[var(--accent-pine)]" aria-hidden="true" />
           </div>
-          <p className="tabular-nums mt-1.5 text-2xl font-semibold text-[var(--ink-primary)]">
-            {impact.weeklyCo2AvoidedKg} <span className="text-sm font-normal">kg CO₂e</span>
+          <p className="tabular-nums mt-1.5 text-2xl font-semibold text-[var(--ink-figure-blue)]">
+            {impact.weeklyCo2AvoidedKg} <span className="text-sm font-normal text-[var(--ink-secondary)]">kg CO₂e</span>
           </p>
           <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-            <span className="tabular-nums font-medium">{impact.weeklyPmAvoidedGrams} g</span> fine
-            particulate smoke prevented
+            <span className="tabular-nums font-medium text-[var(--ink-figure-blue)]">
+              {impact.weeklyPmAvoidedGrams} g
+            </span>{" "}
+            fine particulate smoke prevented
           </p>
         </Card>
 
@@ -66,13 +68,15 @@ export function ImpactInsights({
             <span>Smog Readiness Score</span>
             <Gauge className="h-4 w-4 text-[var(--accent-pine)]" aria-hidden="true" />
           </div>
-          <p className="tabular-nums mt-1.5 text-2xl font-semibold text-[var(--ink-primary)]">
+          <p className="tabular-nums mt-1.5 text-2xl font-semibold text-[var(--ink-figure-blue)]">
             {impact.readinessScore}
             <span className="text-sm font-normal text-[var(--ink-muted)]"> / 100</span>
           </p>
           <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-            <span className="tabular-nums font-medium">{weeklyCompletions}</span> routine
-            check-ins logged over 7 days
+            <span className="tabular-nums font-medium text-[var(--ink-figure-blue)]">
+              {weeklyCompletions}
+            </span>{" "}
+            routine check-ins logged over 7 days
           </p>
         </Card>
       </div>

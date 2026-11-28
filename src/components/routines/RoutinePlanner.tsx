@@ -36,7 +36,7 @@ export function RoutinePlanner({ routines, busy, onToggleRoutine }: RoutinePlann
             Low-Emission Daily Routines
           </h2>
           <div className="flex items-center gap-3 text-xs text-[var(--ink-secondary)]">
-            <span className="tabular-nums font-medium text-[var(--accent-pine)]">
+            <span className="tabular-nums font-semibold text-[var(--ink-figure-blue)]">
               {completedCount}/{routines.length} completed ({pct}%)
             </span>
             <progress

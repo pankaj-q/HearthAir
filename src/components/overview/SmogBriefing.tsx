@@ -61,7 +61,7 @@ export function SmogBriefing({ air, profile, onOpenFamilyDialog }: SmogBriefingP
             <p className="text-[11px] font-medium uppercase tracking-wide text-[var(--ink-muted)]">
               PM2.5
             </p>
-            <p className="tabular-nums mt-0.5 text-xl font-semibold text-[var(--ink-primary)]">
+            <p className="tabular-nums mt-0.5 text-xl font-semibold text-[var(--ink-figure-blue)]">
               {Math.round(air.pm25)}
               <span className="ml-1 text-xs font-normal text-[var(--ink-muted)]">µg/m³</span>
             </p>
@@ -70,7 +70,7 @@ export function SmogBriefing({ air, profile, onOpenFamilyDialog }: SmogBriefingP
             <p className="text-[11px] font-medium uppercase tracking-wide text-[var(--ink-muted)]">
               US AQI
             </p>
-            <p className="tabular-nums mt-0.5 text-xl font-semibold text-[var(--ink-primary)]">
+            <p className="tabular-nums mt-0.5 text-xl font-semibold text-[var(--ink-figure-blue)]">
               {air.usAqi}
             </p>
           </div>
@@ -78,7 +78,7 @@ export function SmogBriefing({ air, profile, onOpenFamilyDialog }: SmogBriefingP
             <p className="text-[11px] font-medium uppercase tracking-wide text-[var(--ink-muted)]">
               NO₂
             </p>
-            <p className="tabular-nums mt-0.5 text-xl font-semibold text-[var(--ink-primary)]">
+            <p className="tabular-nums mt-0.5 text-xl font-semibold text-[var(--ink-figure-blue)]">
               {Math.round(air.no2)}
               <span className="ml-1 text-xs font-normal text-[var(--ink-muted)]">µg</span>
             </p>
@@ -146,7 +146,7 @@ export function SmogBriefing({ air, profile, onOpenFamilyDialog }: SmogBriefingP
                 <span className="tabular-nums">
                   {inspectedPoint.hour24 === currentHour ? "Now · " : ""}
                   {inspectedPoint.hourLabel}:{" "}
-                  <strong className="text-[var(--ink-primary)]">
+                  <strong className="text-[var(--ink-figure-blue)]">
                     {Math.round(inspectedPoint.pm25)} µg/m³
                   </strong>{" "}
                   (AQI {inspectedPoint.usAqi})
