@@ -1,0 +1,98 @@
+import { afterAll, describe, expect, it } from "vitest";
+import { createApp } from "../server/app.js";
+import { loadConfig } from "../server/config.js";
+import { createDatabase } from "../server/db/client.js";
+
+describe("HearthAir REST API Integration", () => {
+  const dbClient = createDatabase(":memory:");
+  const config = {
+    ...loadConfig({}),
+    rateLimitMaxAssistant: 2,
+    rateLimitWindowMs: 60_000,
+  };
+  const app = createApp({ dbClient, config });
+  const headers = { "X-Household-Id": "hh-integration-1" };
+
+  afterAll(() => {
+    dbClient.close();
+  });
+
+  it("creates household state and persists profile, routine, and hack toggles", async () => {
+    const stateRes = await app.request("/api/v1/family/state", { headers });
+    expect(stateRes.status).toBe(200);
+    const initial = (await stateRes.json()) as {
+      profile: { cityName: string; hasHepaPurifier: boolean };
+      completedRoutineIds: string[];
+      activeHackIds: string[];
+    };
+    expect(initial.profile.cityName).toBe("Delhi");
+    expect(initial.completedRoutineIds).toEqual([]);
+
+    const profileRes = await app.request("/api/v1/family/profile", {
+      method: "PUT",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        hasHepaPurifier: true,
+        heatingSource: "wood_or_pellet",
+      }),
+    });
+    expect(profileRes.status).toBe(200);
+
+    const routineRes = await app.request(
+      "/api/v1/family/routines/skip-wood-fire-inversion/toggle",
+      { method: "POST", headers }
+    );
+    expect(routineRes.status).toBe(200);
+
+    const hackRes = await app.request("/api/v1/family/hacks/bedroom-sanctuary-zone/toggle", {
+      method: "POST",
+      headers,
+    });
+    expect(hackRes.status).toBe(200);
+
+    const updated = (await hackRes.json()) as {
+      profile: { hasHepaPurifier: boolean; heatingSource: string };
+      completedRoutineIds: string[];
+      activeHackIds: string[];
+      impact: { estimatedIndoorReductionPct: number; weeklyCo2AvoidedKg: number };
+    };
+
+    expect(updated.profile.hasHepaPurifier).toBe(true);
+    expect(updated.profile.heatingSource).toBe("wood_or_pellet");
+    expect(updated.completedRoutineIds).toContain("skip-wood-fire-inversion");
+    expect(updated.activeHackIds).toContain("bedroom-sanctuary-zone");
+    expect(updated.impact.estimatedIndoorReductionPct).toBeGreaterThan(50);
+    expect(updated.impact.weeklyCo2AvoidedKg).toBe(9.5);
+  });
+
+  it("enforces stricter rate limits on /api/v1/assistant", async () => {
+    const rlHeaders = {
+      "X-Household-Id": "hh-ratelimit-test",
+      "Content-Type": "application/json",
+    };
+
+    const r1 = await app.request("/api/v1/assistant", {
+      method: "POST",
+      headers: rlHeaders,
+      body: JSON.stringify({ question: "Can we walk outside?" }),
+    });
+    expect(r1.status).toBe(200);
+    expect(r1.headers.get("X-RateLimit-Remaining")).toBe("1");
+
+    const r2 = await app.request("/api/v1/assistant", {
+      method: "POST",
+      headers: rlHeaders,
+      body: JSON.stringify({ question: "What about windows?" }),
+    });
+    expect(r2.status).toBe(200);
+    expect(r2.headers.get("X-RateLimit-Remaining")).toBe("0");
+
+    const r3 = await app.request("/api/v1/assistant", {
+      method: "POST",
+      headers: rlHeaders,
+      body: JSON.stringify({ question: "One more?" }),
+    });
+    expect(r3.status).toBe(429);
+    expect(r3.headers.get("Retry-After")).toBeTruthy();
+  });
+});

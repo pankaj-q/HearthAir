@@ -1,132 +1,174 @@
-import { useEffect, useState } from "react";
-import { ShieldCheck, Wind, Sparkles, BarChart3, CheckCircle2, AlertCircle } from "lucide-react";
-import type { HealthReadinessResponse } from "@shared/types";
+import { useState } from "react";
+import { AlertCircle, BarChart3, CheckSquare, Sparkles } from "lucide-react";
+import { SmogAssistant } from "@/components/assistant/SmogAssistant";
+import { ImpactInsights } from "@/components/impact/ImpactInsights";
+import { IndoorHacksLab } from "@/components/indoor/IndoorHacksLab";
+import { TopBar } from "@/components/layout/TopBar";
+import { FamilyProfileDialog } from "@/components/modals/FamilyProfileDialog";
+import { SystemHealthDialog } from "@/components/modals/SystemHealthDialog";
+import { SmogBriefing } from "@/components/overview/SmogBriefing";
+import { RoutinePlanner } from "@/components/routines/RoutinePlanner";
+import { useHearthAir } from "@/hooks/useHearthAir";
+
+type WorkspaceTab = "routines" | "hacks" | "impact";
 
 export default function App() {
-  const [health, setHealth] = useState<HealthReadinessResponse | null>(null);
-  const [apiError, setApiError] = useState(false);
+  const {
+    air,
+    familyState,
+    messages,
+    actionHints,
+    assistantMode,
+    health,
+    loading,
+    busyAction,
+    assistantLoading,
+    error,
+    reload,
+    refreshHealth,
+    selectCity,
+    saveProfile,
+    toggleRoutine,
+    toggleHack,
+    askAssistant,
+  } = useHearthAir();
 
-  useEffect(() => {
-    let active = true;
-    fetch("/api/v1/health/ready")
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("API unavailable"))))
-      .then((data: HealthReadinessResponse) => {
-        if (active) setHealth(data);
-      })
-      .catch(() => {
-        if (active) setApiError(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("routines");
+  const [familyDialogOpen, setFamilyDialogOpen] = useState(false);
+  const [systemDialogOpen, setSystemDialogOpen] = useState(false);
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <span
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent-pine)] text-white"
-              aria-hidden="true"
-            >
-              <Wind className="h-5 w-5" />
+      <TopBar
+        profile={familyState?.profile ?? null}
+        health={health}
+        onSelectCity={selectCity}
+        onOpenFamilyDialog={() => setFamilyDialogOpen(true)}
+        onOpenSystemDialog={() => setSystemDialogOpen(true)}
+      />
+
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        {error && (
+          <div
+            role="alert"
+            className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#a9432a]/40 bg-[#f8eae6] px-4 py-3 text-xs text-[#7a2410]"
+          >
+            <span className="inline-flex items-center gap-2 font-medium">
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {error}
             </span>
-            <div>
-              <p className="text-base font-semibold tracking-tight text-[var(--ink-primary)]">
-                HearthAir
-              </p>
-              <p className="text-xs text-[var(--ink-muted)]">
-                Winter Smog Family Assistant
-              </p>
+            <button
+              type="button"
+              onClick={() => void reload()}
+              className="rounded-md border border-[#a9432a]/30 bg-white px-2.5 py-1 font-medium text-[#7a2410]"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
+        {loading || !air || !familyState ? (
+          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--ink-secondary)]">
+            Loading your family air briefing…
+          </div>
+        ) : (
+          <div className="space-y-6">
+            <SmogBriefing air={air} profile={familyState.profile} />
+
+            <div className="grid gap-6 lg:grid-cols-12">
+              <div className="space-y-5 lg:col-span-8">
+                <nav
+                  aria-label="Household Action Sections"
+                  className="flex gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5"
+                >
+                  {[
+                    { id: "routines" as const, label: "Low-Emission Routines", icon: CheckSquare },
+                    { id: "hacks" as const, label: "Indoor Air Hacks", icon: Sparkles },
+                    { id: "impact" as const, label: "Impact Insights", icon: BarChart3 },
+                  ].map((tab) => {
+                    const Icon = tab.icon;
+                    const isActive = activeTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        aria-current={isActive ? "page" : undefined}
+                        onClick={() => setActiveTab(tab.id)}
+                        className={`inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors sm:text-sm ${
+                          isActive
+                            ? "bg-[var(--accent-pine)] text-white"
+                            : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+                        }`}
+                      >
+                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>{tab.label}</span>
+                      </button>
+                    );
+                  })}
+                </nav>
+
+                {activeTab === "routines" && (
+                  <RoutinePlanner
+                    routines={familyState.routines}
+                    busy={busyAction}
+                    onToggleRoutine={toggleRoutine}
+                  />
+                )}
+
+                {activeTab === "hacks" && (
+                  <IndoorHacksLab
+                    activeHackIds={familyState.activeHackIds}
+                    busy={busyAction}
+                    onToggleHack={toggleHack}
+                  />
+                )}
+
+                {activeTab === "impact" && (
+                  <ImpactInsights
+                    impact={familyState.impact}
+                    weeklyCompletions={familyState.weeklyCompletions}
+                  />
+                )}
+              </div>
+
+              <div className="lg:col-span-4">
+                <SmogAssistant
+                  cityName={familyState.profile.cityName}
+                  messages={messages}
+                  actionHints={actionHints}
+                  mode={assistantMode}
+                  loading={assistantLoading}
+                  onAsk={askAssistant}
+                />
+              </div>
             </div>
           </div>
-
-          <div
-            className="inline-flex items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-1.5 text-xs font-medium text-[var(--ink-secondary)]"
-            aria-live="polite"
-          >
-            {health?.status === "ready" ? (
-              <>
-                <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-good)]" aria-hidden="true" />
-                <span>
-                  API Ready · SQLite ({health.dependencies.database.journalMode.toUpperCase()})
-                </span>
-              </>
-            ) : apiError ? (
-              <>
-                <AlertCircle className="h-3.5 w-3.5 text-[var(--status-unhealthy)]" aria-hidden="true" />
-                <span>API Offline</span>
-              </>
-            ) : (
-              <span>Checking system readiness…</span>
-            )}
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6">
-        <section className="mb-8 max-w-2xl">
-          <h1 className="text-2xl font-semibold tracking-tight text-[var(--ink-primary)] sm:text-3xl">
-            Breathe easier through winter inversion days.
-          </h1>
-          <p className="mt-2 text-sm leading-relaxed text-[var(--ink-secondary)] sm:text-base">
-            Boilerplate workspace initialized with clean domain contracts, stateless Hono API,
-            and WAL-enabled SQLite persistence. Ready to wire modules in Step 2.
-          </p>
-        </section>
-
-        <section
-          aria-label="Planned Assistant Modules"
-          className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
-        >
-          {[
-            {
-              icon: Wind,
-              title: "Daily Smog Briefing",
-              summary: "Cached city AQI, PM2.5 severity, and safe ventilation windows.",
-            },
-            {
-              icon: ShieldCheck,
-              title: "Low-Emission Routines",
-              summary: "Practical school-run, heating, and cooking swaps tailored to your home.",
-            },
-            {
-              icon: Sparkles,
-              title: "Indoor Air Hacks",
-              summary: "Zero-cost and budget DIY filtration guides organized by room.",
-            },
-            {
-              icon: BarChart3,
-              title: "Clear Impact Insights",
-              summary: "Transparent PM2.5 exposure reduction and weekly CO2e avoided.",
-            },
-          ].map((item) => {
-            const Icon = item.icon;
-            return (
-              <article
-                key={item.title}
-                className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
-              >
-                <div className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent-pine-tint)] text-[var(--accent-pine)]">
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                </div>
-                <h2 className="text-sm font-semibold text-[var(--ink-primary)]">{item.title}</h2>
-                <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-secondary)]">
-                  {item.summary}
-                </p>
-              </article>
-            );
-          })}
-        </section>
+        )}
       </main>
 
       <footer className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 text-xs text-[var(--ink-muted)] sm:px-6">
-          <span>HearthAir · Boilerplate v0.1.0</span>
-          <span>Stateless API + SQLite WAL · Ready for ~1,000 households</span>
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-[var(--ink-muted)] sm:px-6">
+          <span>HearthAir · Practical Winter Smog Guidance for Families</span>
+          <span>Cached AQI · Rate-Limited API · SQLite WAL</span>
         </div>
       </footer>
+
+      {familyState && (
+        <FamilyProfileDialog
+          open={familyDialogOpen}
+          profile={familyState.profile}
+          busy={busyAction}
+          onClose={() => setFamilyDialogOpen(false)}
+          onSave={saveProfile}
+        />
+      )}
+
+      <SystemHealthDialog
+        open={systemDialogOpen}
+        health={health}
+        onClose={() => setSystemDialogOpen(false)}
+        onRefresh={refreshHealth}
+      />
     </div>
   );
 }

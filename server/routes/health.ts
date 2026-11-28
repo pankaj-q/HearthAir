@@ -1,8 +1,20 @@
 import { Hono } from "hono";
-import type { DatabaseClient } from "../db/client.js";
 import type { HealthReadinessResponse } from "../../shared/types.js";
+import type { DatabaseClient } from "../db/client.js";
+import type { SwrCacheService } from "../infra/cache.js";
+import type { CircuitBreaker } from "../infra/circuitBreaker.js";
 
-export function createHealthRoutes(dbClient: DatabaseClient): Hono {
+export interface HealthDependencies {
+  dbClient: DatabaseClient;
+  cache?: SwrCacheService;
+  circuits?: CircuitBreaker[];
+}
+
+export function createHealthRoutes({
+  dbClient,
+  cache,
+  circuits = [],
+}: HealthDependencies): Hono {
   const health = new Hono();
 
   /**
@@ -13,7 +25,7 @@ export function createHealthRoutes(dbClient: DatabaseClient): Hono {
   });
 
   /**
-   * Readiness probe verifying database connectivity before receiving traffic.
+   * Readiness probe verifying database connectivity, cache stats, and circuit breaker states.
    */
   health.get("/ready", (c) => {
     let dbOk = false;
@@ -23,9 +35,18 @@ export function createHealthRoutes(dbClient: DatabaseClient): Hono {
       dbOk = false;
     }
 
+    const cacheStats = cache?.getStats() ?? {
+      size: 0,
+      maxEntries: 0,
+      hits: 0,
+      staleHits: 0,
+      misses: 0,
+      coalescedRequests: 0,
+    };
+
     const payload: HealthReadinessResponse = {
       status: dbOk ? "ready" : "degraded",
-      version: "0.1.0",
+      version: "0.2.0",
       timestamp: new Date().toISOString(),
       uptimeSeconds: Math.round(process.uptime()),
       dependencies: {
@@ -33,6 +54,21 @@ export function createHealthRoutes(dbClient: DatabaseClient): Hono {
           ok: dbOk,
           journalMode: dbClient.journalMode,
         },
+        cache: {
+          entries: cacheStats.size,
+          hits: cacheStats.hits,
+          staleHits: cacheStats.staleHits,
+          misses: cacheStats.misses,
+          coalescedRequests: cacheStats.coalescedRequests,
+        },
+        circuits: circuits.map((cb) => {
+          const s = cb.snapshot();
+          return {
+            name: s.name,
+            state: s.state,
+            consecutiveFailures: s.consecutiveFailures,
+          };
+        }),
       },
     };
 
